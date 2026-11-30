@@ -407,7 +407,7 @@ body {
 .brand-name span { font-weight: 600; color: var(--ink-2); margin-left: 4px; }
 .chip { font-size: 12.5px; font-weight: 700; letter-spacing: .03em; color: var(--rose); background: var(--rose-soft); border: 1px solid #F6C6D8; padding: 3px 10px; border-radius: 99px; }
 .story h1 { margin: 26px 0 0; font-size: clamp(40px, 4.6vw, 60px); line-height: 1.08; font-weight: 800; letter-spacing: -.01em; color: var(--teal); }
-.story h1 .grad { background: linear-gradient(90deg, var(--rose) 0%, #8E1C57 45%, var(--teal-2) 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.story h1 .grad { color: var(--rose); }
 .lede { font-size: 18px; margin: 18px 0 24px; max-width: 58ch; }
 .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 26px; }
 .facts div { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow); }
