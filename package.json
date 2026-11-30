@@ -1,0 +1,20 @@
+{
+  "name": "asha-saathi",
+  "version": "1.0.0",
+  "description": "Voice-first home-visit records for ASHA workers. Speak one sentence in Hindi; the record fills itself and danger signs are flagged for referral.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  }
+}

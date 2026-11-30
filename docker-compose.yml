@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    image: asha-saathi:latest
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      # Optional. Without a key the app uses its on-device Hindi rule parser.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODEL: ${CLAUDE_MODEL:-claude-opus-5-5}
+    restart: unless-stopped

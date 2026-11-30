@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseVisit, applyCorrection, missingRequired, implausibleFields } from '../public/js/core/parser.js';
+import { checkDangerSigns, referralMessage } from '../public/js/core/rules.js';
+import { classifyIntent, readBack, todayPlan, planSentence } from '../public/js/core/assistant.js';
+
+test('parses a Devanagari pregnancy visit (as Chrome hi-IN returns it)', () => {
+  const r = parseVisit('सुनीता देवी सात महीने की गर्भवती बीपी 130 बाय 90 पैरों में सूजन टीटी का दूसरा टीका लग गया');
+  assert.equal(r.patient_name, 'सुनीता देवी');
+  assert.equal(r.visit_type, 'pregnancy');
+  assert.equal(r.pregnancy_month, 7);
+  assert.equal(r.bp_systolic, 130);
+  assert.equal(r.bp_diastolic, 90);
+  assert.deepEqual(r.symptoms, ['swelling']);
+  assert.equal(r.vaccine_given, 'TT2');
+});
+
+test('parses the same visit in Hinglish (Roman script)', () => {
+  const r = parseVisit('Sunita Devi, saat mahine ki garbhvati, BP 130 by 90, pairon mein sujan, TT ka doosra teeka lag gaya');
+  assert.equal(r.patient_name, 'Sunita Devi');
+  assert.equal(r.pregnancy_month, 7);
+  assert.equal(r.bp_systolic, 130);
+  assert.equal(r.vaccine_given, 'TT2');
+});
+
+test('parses a child vaccine visit with weight', () => {
+  const r = parseVisit('रानी देवी का बेटा 3 महीने का पेंटा का टीका लगा वजन 5.6 किलो');
+  assert.equal(r.visit_type, 'child');
+  assert.equal(r.child_age_months, 3);
+  assert.equal(r.vaccine_given, 'PENTA');
+  assert.equal(r.weight_kg, 5.6);
+});
+
+test('detects a newborn from age in days', () => {
+  const r = parseVisit('पूजा कुमारी 6 दिन का बच्चा बुखार है दूध नहीं पी रहा');
+  assert.equal(r.visit_type, 'newborn');
+  assert.deepEqual(r.symptoms.sort(), ['fever', 'not_feeding']);
+});
+
+test('never guesses: unmentioned fields stay empty', () => {
+  const r = parseVisit('पूजा देवी 6 महीने गर्भवती');
+  assert.equal(r.bp_systolic, null);
+  assert.equal(r.weight_kg, null);
+  assert.equal(r.vaccine_given, null);
+  assert.deepEqual(r.symptoms, []);
+});
+
+test('BP variants: upar, slash, बटा', () => {
+  assert.equal(parseVisit('meena 8 mahine pregnant bp 140 upar 95').bp_diastolic, 95);
+  assert.equal(parseVisit('meena 8 mahine pregnant bp 140/95').bp_systolic, 140);
+  assert.equal(parseVisit('मीना गर्भवती बीपी 150 बटा 100').bp_systolic, 150);
+});
+
+test('a correction changes only the field it mentions', () => {
+  const r = parseVisit('सुनीता देवी सात महीने की गर्भवती बीपी 130 बाय 90 पैरों में सूजन');
+  const { record, changed } = applyCorrection(r, 'नहीं, आठ महीने');
+  assert.equal(record.pregnancy_month, 8);
+  assert.equal(record.bp_systolic, 130);
+  assert.deepEqual(record.symptoms, ['swelling']);
+  assert.deepEqual(changed, ['pregnancy_month']);
+});
+
+test('a correction can remove a symptom', () => {
+  const r = parseVisit('सुनीता देवी गर्भवती सूजन सिर दर्द');
+  const { record } = applyCorrection(r, 'सिर दर्द नहीं है');
+  assert.deepEqual(record.symptoms, ['swelling']);
+});
+
+test('missing and implausible fields are reported', () => {
+  assert.deepEqual(missingRequired(parseVisit('सात महीने बीपी 120 बाय 80')), ['patient_name']);
+  assert.deepEqual(implausibleFields({ ...parseVisit('मीना गर्भवती'), bp_systolic: 310, bp_diastolic: 90 }), ['bp_systolic']);
+});
+
+test('danger rules: high BP with swelling and headache needs referral', () => {
+  const r = parseVisit('मीना देवी आठ महीने गर्भवती बीपी 146 बाय 96 सूजन सिर दर्द');
+  const hits = checkDangerSigns(r).map((h) => h.id);
+  assert.ok(hits.includes('preg_high_bp'));
+  assert.ok(hits.includes('preg_swelling_with_signs'));
+  assert.match(referralMessage(checkDangerSigns(r)), /रेफ़र/);
+});
+
+test('danger rules: severe BP replaces high BP and is urgent', () => {
+  const hits = checkDangerSigns({ visit_type: 'pregnancy', bp_systolic: 165, bp_diastolic: 112, symptoms: [] });
+  assert.deepEqual(hits.map((h) => h.id), ['preg_severe_bp']);
+  assert.equal(hits[0].level, 'urgent');
+});
+
+test('danger rules: a normal visit raises nothing', () => {
+  assert.deepEqual(checkDangerSigns(parseVisit('कविता देवी 6 महीने गर्भवती बीपी 120 बाय 80')), []);
+});
+
+test('the referral message never names a disease', () => {
+  const msg = referralMessage(checkDangerSigns({ visit_type: 'pregnancy', bp_systolic: 150, bp_diastolic: 100, symptoms: ['swelling', 'headache'] }));
+  assert.doesNotMatch(msg, /eclampsia|एक्लेम्पसिया/i);
+});
+
+test('intents: confirm, redo, today plan, search', () => {
+  assert.equal(classifyIntent('हाँ')?.type, 'confirm');
+  assert.equal(classifyIntent('haan ji')?.type, 'confirm');
+  assert.equal(classifyIntent('सही है')?.type, 'confirm');
+  assert.equal(classifyIntent('दोबारा')?.type, 'redo');
+  assert.equal(classifyIntent('आज किसके घर जाना है')?.type, 'today');
+  assert.equal(classifyIntent('Aaj kiske ghar jaana hai?')?.type, 'today');
+  assert.deepEqual(classifyIntent('सुनीता देवी का रिकॉर्ड दिखाओ'), { type: 'search', query: 'सुनीता देवी' });
+  assert.equal(classifyIntent('नहीं, आठ महीने'), null);
+});
+
+test('read-back sentence asks for confirmation', () => {
+  const s = readBack(parseVisit('सुनीता देवी सात महीने की गर्भवती बीपी 130 बाय 90'));
+  assert.match(s, /सुनीता देवी/);
+  assert.match(s, /130 बटा 90/);
+  assert.match(s, /क्या यह सही है\?$/);
+});
+
+test('morning plan: referral first, then check-up, then vaccine', () => {
+  const now = new Date('2026-11-30T09:00:00Z');
+  const day = 86400000;
+  const iso = (d) => new Date(now - d * day).toISOString();
+  const visits = [
+    { patient_name: 'सुनीता देवी', visit_type: 'pregnancy', pregnancy_month: 6, created_at: iso(31) },
+    { patient_name: 'मीना देवी', visit_type: 'pregnancy', pregnancy_month: 8, created_at: iso(2), referral: true, referral_done: false },
+    { patient_name: 'रानी देवी', visit_type: 'child', child_age_months: 2, vaccine_given: 'PENTA', created_at: iso(26), dob: iso(68), doses_before: 1 },
+    { patient_name: 'कविता देवी', visit_type: 'pregnancy', pregnancy_month: 5, created_at: iso(10) },
+  ];
+  const plan = todayPlan(visits, now);
+  assert.deepEqual(plan.map((p) => [p.name, p.kind]), [['मीना देवी', 'referral'], ['सुनीता देवी', 'checkup'], ['रानी देवी', 'vaccine']]);
+  assert.match(planSentence(plan), /^आज 3 घर/);
+});

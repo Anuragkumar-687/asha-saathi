@@ -1,0 +1,93 @@
+# ASHA Saathi · आशा साथी
+
+**Voice-first home-visit records for India's ASHA workers.**
+She speaks one sentence in Hindi. The record fills itself, she confirms by voice, and danger signs are flagged for referral on the spot.
+
+> Built for **India Runs on Voice** (Scaler × Wispr Flow), theme: **Healthcare access**. Team: Room_Mates.
+
+---
+
+## The problem
+
+India has more than **10 lakh ASHA workers**, the first point of contact for mother and child health in villages. After every home visit she fills a long register or an English-heavy app: name, month of pregnancy, BP, weight, vaccines, warning signs. She is standing in someone's courtyard, holding a BP machine or a baby's card, often typing slowly on a low-cost phone.
+
+The result: records written days later from memory, blank fields, missed vaccine dates, and danger signs such as high BP with swelling that are written down but not acted on.
+
+## What ASHA Saathi does
+
+One core flow, end to end, by voice:
+
+1. **Speak the visit.** She taps the big mic and says, in her own words:
+   *"सुनीता देवी सात महीने की गर्भवती बीपी 150 बाय 100 पैरों में सूजन सिर दर्द टीटी का दूसरा टीका लग गया"*
+2. **Understand.** The speech becomes a structured record: name, visit type, pregnancy month, BP, weight, symptoms, vaccine. Fields she did not mention stay empty. The app never guesses.
+3. **Read back.** The app reads the record aloud in Hindi: *"सुनीता देवी, 7 महीने की गर्भवती, बीपी 150 बटा 100, … क्या यह सही है?"*
+4. **Correct by voice.** She says *"हाँ"* to save, or a fix like *"नहीं, आठ महीने"*. Only that field changes and is read back. *"दोबारा"* starts over.
+5. **Danger check.** On save, referral rules run. High BP with swelling and headache shows a red banner and is spoken aloud: *"खतरे का संकेत … कृपया आज ही एएनएम या पीएचसी को रेफ़र करें।"* Urgent signs (bleeding, convulsions, a newborn not feeding) tell her to call 108. The app **never names a disease or suggests medicine**.
+
+It also:
+
+- **Asks only for what is missing.** No name? *"मरीज़ का नाम क्या है?"*
+- **Questions impossible numbers.** *"BP 310 बताया, क्या यह सही है?"*
+- **Plans her day by voice.** *"आज किसके घर जाना है?"* reads out open referrals, pregnancy check-ups that are due, and child vaccines due within 7 days (from the national immunisation schedule).
+- **Finds records by voice.** *"मीना देवी का रिकॉर्ड दिखाओ"*.
+- **Exports CSV** for her supervisor (ANM / PHC).
+- Understands **Devanagari and Roman script, Hindi and Hinglish**, mixed in one sentence ("BP 130 by 90", "बीपी 130 बटा 90", "130 upar 90").
+
+## Run it
+
+```bash
+docker compose up
+```
+
+Open **http://localhost:3000** in **Chrome or Edge** (they support Hindi speech recognition) and allow the microphone.
+
+- No `.env` and no API keys are needed. The app starts and the full voice loop works with the built-in Hindi/Hinglish parser.
+- No mic, or another browser? Every step also accepts typing, and the **sample visits** on the home screen run the exact same pipeline.
+- Optional: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` to parse visits with Claude. If the call fails, times out or is declined, the app falls back to the rule parser automatically.
+
+Without Docker: `npm install && npm start`. Tests: `npm test`.
+
+## How it works
+
+```
+ mic ──► browser speech recognition (hi-IN) ──► transcript
+                                                   │
+                         POST /api/parse ◄─────────┘
+                         ├─ Claude (structured output, if a key is set)
+                         └─ rule parser (always available, also runs in the browser if offline)
+                                                   │
+ speaker ◄── Hindi read-back ◄── review card ◄─────┘
+                                     │  "हाँ" / correction / "दोबारा"
+                                     ▼
+                          danger-sign rules ──► referral banner + spoken instruction
+                                     │
+                          on-device record store ──► today's plan, search, CSV
+```
+
+| Part | File | Notes |
+|---|---|---|
+| Voice loop and screens | `public/js/app.js` | Hands-free state machine: listen, understand, read back, confirm, check |
+| Speech in / out | `public/js/voice.js` | Web Speech API recognition and synthesis; typed input resolves the same promise |
+| Hindi/Hinglish parser | `public/js/core/parser.js` | Names, BP, weight, months, days, symptoms, vaccines, corrections; shared by browser and server |
+| Vocabulary | `public/js/core/lexicon.js` | Devanagari and Roman forms of numbers, symptoms and UIP vaccines |
+| Referral rules | `public/js/core/rules.js` | Rules are data, so a block health officer can change them without code |
+| Intents and day plan | `public/js/core/assistant.js` | "हाँ", "दोबारा", "आज किसके घर…", search; check-up and vaccine due dates |
+| Server | `server/index.js` | Small Node HTTP server: static files, `/api/parse`, `/api/health` |
+| Claude extractor | `server/claude.js` | Official Anthropic SDK, zod schema via structured outputs, safe fallback |
+| Tests | `test/core.test.js` | 16 tests: parsing, corrections, rules, intents, read-back, day plan |
+
+## Safety and privacy
+
+- **No diagnosis, no medicine.** Rules only flag a visit for referral, and a test checks that the referral sentence never names a disease.
+- **Never guess.** A value she did not say stays empty, and impossible values are asked back.
+- **Data stays on the phone** in this prototype (browser storage). Only the transcript text is sent to the parser endpoint. All patients in the demo are synthetic.
+
+## Honest limits and what's next
+
+- Browser speech recognition handles Hindi well, but not Bhojpuri, Maithili or other dialects, and it needs a connection. **Next:** an Indic speech model (Sarvam, AI4Bharat or Bhashini) for dialects and noisy rooms.
+- Records are per device. **Next:** sync to the government system through the block office, so the ASHA's own workflow stays the same.
+- Referral thresholds follow common maternal and newborn danger signs and must be validated with the state health department before real use.
+
+## License
+
+MIT
