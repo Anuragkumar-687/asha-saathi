@@ -1,265 +1,211 @@
-import sys
+import sys, os
 from reportlab.pdfgen import canvas
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Paragraph, Table, TableStyle
+from reportlab.platypus import Paragraph
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfbase.pdfmetrics import registerFontFamily
+from reportlab.graphics.barcode import qr
+from reportlab.graphics.shapes import Drawing
+from reportlab.graphics import renderPDF
 
 OUT = sys.argv[1]
-W, H = 960, 540  # 16:9
-
+IMG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'images')
+W, H = 960, 540
 SUP = "/System/Library/Fonts/Supplemental/"
 pdfmetrics.registerFont(TTFont("R", SUP + "Arial.ttf"))
 pdfmetrics.registerFont(TTFont("B", SUP + "Arial Bold.ttf"))
-pdfmetrics.registerFont(TTFont("I", SUP + "Arial Italic.ttf"))
-registerFontFamily("R", normal="R", bold="B", italic="I", boldItalic="B")
+registerFontFamily("R", normal="R", bold="B", italic="R", boldItalic="B")
 
-TEAL = colors.HexColor("#0E3B3C")
-ROSE = colors.HexColor("#C2185B")
-PAPER = colors.HexColor("#FBF6EF")
-INK = colors.HexColor("#17201F")
-MUTED = colors.HexColor("#56605D")
-LINE = colors.HexColor("#E6DDD0")
-PINK = colors.HexColor("#F7C9D6")
+TEAL = colors.HexColor("#0E3B3C"); ROSE = colors.HexColor("#C2185B"); BG = colors.HexColor("#EEF3F1")
+INK = colors.HexColor("#14211F"); MUTED = colors.HexColor("#56645F"); LINE = colors.HexColor("#DCE5E2")
+PINK = colors.HexColor("#F7C9D6"); RED = colors.HexColor("#C62828"); GREEN = colors.HexColor("#1E7B4B"); WHITE = colors.white
 
-body = ParagraphStyle("b", fontName="R", fontSize=15, leading=21, textColor=INK)
-small = ParagraphStyle("s", fontName="R", fontSize=11.5, leading=15.5, textColor=MUTED)
-cell = ParagraphStyle("c", fontName="R", fontSize=11.5, leading=15, textColor=INK)
-cellh = ParagraphStyle("ch", fontName="B", fontSize=11.5, leading=15, textColor=colors.white)
-bullet = ParagraphStyle("bl", parent=body, leftIndent=16, bulletIndent=2, spaceAfter=7)
+LIVE = "https://asha-saathi-28s3.onrender.com"; VIDEO = "https://youtu.be/1Tok8a6V0V4"; GIT = "github.com/Anuragkumar-687/asha-saathi"
 
+body = ParagraphStyle("b", fontName="R", fontSize=17, leading=24, textColor=INK)
+small = ParagraphStyle("s", fontName="R", fontSize=13, leading=18, textColor=MUTED)
 c = canvas.Canvas(OUT, pagesize=(W, H))
-c.setTitle("ASHA Saathi - Pitch Deck")
-c.setAuthor("Team Room_Mates")
-c.setSubject("India Runs on Voice - Healthcare access")
+c.setTitle("ASHA Saathi - Pitch Deck"); c.setAuthor("Team Room_Mates")
 page = [0]
 
-
-def frame(kicker, title):
-    if page[0]:
-        c.showPage()
+def new_page(dark=False):
+    if page[0]: c.showPage()
     page[0] += 1
-    c.setFillColor(PAPER); c.rect(0, 0, W, H, fill=1, stroke=0)
+    c.setFillColor(TEAL if dark else BG); c.rect(0, 0, W, H, fill=1, stroke=0)
     c.setFillColor(ROSE); c.rect(0, H - 6, W, 6, fill=1, stroke=0)
-    c.setFont("B", 11); c.setFillColor(ROSE); c.drawString(56, H - 52, kicker.upper())
-    c.setFont("B", 30); c.setFillColor(TEAL); c.drawString(56, H - 92, title)
-    c.setFont("R", 9); c.setFillColor(MUTED)
-    c.drawString(56, 24, "ASHA Saathi  ·  Team Room_Mates  ·  India Runs on Voice (Scaler x Wispr Flow)  ·  Healthcare access")
-    c.drawRightString(W - 56, 24, str(page[0]))
+    if not dark:
+        c.setFont("R", 9); c.setFillColor(MUTED)
+        c.drawString(48, 20, "ASHA Saathi  ·  Team Room_Mates  ·  India Runs on Voice (Scaler x Wispr Flow)")
+        c.drawRightString(W - 48, 20, str(page[0]))
 
-
-def dark_page():
-    if page[0]:
-        c.showPage()
-    page[0] += 1
-    c.setFillColor(TEAL); c.rect(0, 0, W, H, fill=1, stroke=0)
-    c.setFillColor(ROSE); c.rect(0, H - 8, W, 8, fill=1, stroke=0)
-
+def head(kicker, title, x=48, w=None):
+    c.setFont("B", 11); c.setFillColor(ROSE); c.drawString(x, H - 48, kicker.upper())
+    para(f"<b>{title}</b>", x, H - 62, w or (W - 2 * x), ParagraphStyle("t", fontName="B", fontSize=30, leading=35, textColor=TEAL))
 
 def para(text, x, y_top, w, style=body):
-    p = Paragraph(text, style)
-    _, h = p.wrap(w, 1000)
-    p.drawOn(c, x, y_top - h)
-    return y_top - h
+    p = Paragraph(text, style); _, h = p.wrap(w, 1000); p.drawOn(c, x, y_top - h); return y_top - h
 
-
-def bullets(items, x, y_top, w, style=bullet):
-    y = y_top
+def points(items, x, y, w, gap=12, style=body):
     for it in items:
-        p = Paragraph(it, style, bulletText="•")
-        _, h = p.wrap(w, 1000)
-        p.drawOn(c, x, y - h)
-        y -= h + style.spaceAfter
+        c.setFillColor(ROSE); c.circle(x + 5, y - 11, 4, fill=1, stroke=0)
+        y = para(it, x + 20, y, w - 20, style) - gap
     return y
 
+def phone(name, x, y, h=360):
+    path = os.path.join(IMG, name + ".png")
+    from reportlab.lib.utils import ImageReader
+    ir = ImageReader(path); iw, ih = ir.getSize(); w = h * iw / ih
+    c.setFillColor(colors.HexColor("#0D1413")); c.roundRect(x - 2, y - 2, w + 4, h + 4, 26, fill=1, stroke=0)
+    c.drawImage(ir, x, y, w, h, mask='auto')
+    return w
 
-def table(rows, x, y_top, widths):
-    data = [[Paragraph(v, cellh if r == 0 else cell) for v in row] for r, row in enumerate(rows)]
-    t = Table(data, colWidths=widths)
-    st = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE),
-          ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-          ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 7),
-          ("BACKGROUND", (0, 0), (-1, 0), TEAL)]
-    for i in range(2, len(rows), 2):
-        st.append(("BACKGROUND", (0, i), (-1, i), colors.HexColor("#F4EEE5")))
-    t.setStyle(TableStyle(st))
-    _, h = t.wrap(sum(widths), 1000)
-    t.drawOn(c, x, y_top - h)
-    return y_top - h
+def caption(text, x, y, w):
+    para(text, x, y, w, ParagraphStyle("cap", fontName="R", fontSize=11.5, leading=15, textColor=MUTED, alignment=1))
 
+def card(x, y, w, h, title, text, color=TEAL):
+    c.setFillColor(WHITE); c.setStrokeColor(LINE); c.roundRect(x, y, w, h, 14, fill=1, stroke=1)
+    c.setFillColor(color); c.rect(x, y + h - 5, w, 5, fill=1, stroke=0)
+    para(f"<b>{title}</b>", x + 16, y + h - 18, w - 32, ParagraphStyle("ct", fontName="B", fontSize=16, leading=20, textColor=color))
+    para(text, x + 16, y + h - 46, w - 32, ParagraphStyle("cb", fontName="R", fontSize=13, leading=18, textColor=INK))
 
-def box(x, y, w, h, title, text):
-    c.setFillColor(colors.white); c.roundRect(x, y, w, h, 12, fill=1, stroke=0)
-    c.setFont("B", 14); c.setFillColor(TEAL); c.drawString(x + 14, y + h - 26, title)
-    para(text, x + 14, y + h - 36, w - 28, small)
+def qrcode(url, x, y, size):
+    w = qr.QrCodeWidget(url); b = w.getBounds(); bw, bh = b[2] - b[0], b[3] - b[1]
+    d = Drawing(size, size, transform=[size / bw, 0, 0, size / bh, 0, 0]); d.add(w); renderPDF.draw(d, c, x, y)
 
+# 1. Cover
+new_page(dark=True)
+c.setFillColor(PINK); c.setFont("B", 13); c.drawString(60, H - 70, "INDIA RUNS ON VOICE  ·  HEALTHCARE ACCESS  ·  TEAM ROOM_MATES")
+c.setFillColor(WHITE); c.setFont("B", 58); c.drawString(60, H - 150, "ASHA Saathi")
+para("<font color='#F7C9D6'><b>Speak. The record writes itself.</b></font>", 60, H - 175, 560, ParagraphStyle("cv", fontName="B", fontSize=30, leading=36))
+para("<font color='#DDEBEA'>A phone app for India's ASHA health workers. She talks in Hindi after a home visit. The app fills the record, reads it back, and warns her about danger signs so the patient gets help the same day.</font>", 60, H - 260, 520, ParagraphStyle("cv2", fontName="R", fontSize=17, leading=25))
+c.setFillColor(WHITE); c.roundRect(60, 60, 110, 110, 10, fill=1, stroke=0); qrcode(LIVE, 66, 66, 98)
+para(f"<font color='#FFFFFF'><b>Try it live</b> (scan or open in Chrome)<br/>{LIVE}<br/><br/><b>Demo video:</b> {VIDEO}<br/><b>Code:</b> {GIT}</font>", 186, 168, 400, ParagraphStyle("lk", fontName="R", fontSize=12.5, leading=17))
+phone("home", 700, 60, 420)
 
-# 1. Title
-dark_page()
-c.setFont("B", 12); c.setFillColor(PINK); c.drawString(64, 400, "INDIA RUNS ON VOICE  ·  HEALTHCARE ACCESS  ·  TEAM ROOM_MATES")
-c.setFont("B", 64); c.setFillColor(colors.white); c.drawString(64, 320, "ASHA Saathi")
-c.setFont("R", 24); c.setFillColor(colors.HexColor("#DDEBEA"))
-c.drawString(64, 276, "Voice-first home-visit records for India's ASHA workers.")
-para("<font color='#F7C9D6'><b>She speaks one sentence in Hindi.</b></font> <font color='#FFFFFF'>The record fills itself, she confirms by voice, "
-     "and danger signs are flagged for referral on the spot.</font>", 64, 240, 760,
-     ParagraphStyle("t", fontName="R", fontSize=18, leading=26))
-c.setFont("R", 11); c.setFillColor(PINK)
-c.drawString(64, 60, "Working prototype: docker compose up  ·  Hindi + Hinglish  ·  21 automated tests  ·  never diagnoses")
+# 2. Meet Rekha
+new_page(); head("The person we built for", "Meet Rekha, an ASHA worker in Bihar")
+points([
+    "She visits <b>pregnant women, new mothers and babies</b> in her village every day.",
+    "At each house she checks BP and weight, asks about health problems, and notes vaccines.",
+    "Then she must <b>write it all in a paper register</b>, standing in a courtyard, often hours later from memory.",
+    "If a warning sign (like very high BP with swelling) is missed, a mother or baby can be in <b>real danger</b>.",
+], 48, H - 120, 520)
+card(600, 280, 312, 150, "What she needs", "Something as easy as talking. In her own language. That never makes her type.", ROSE)
+card(600, 100, 312, 150, "What she has", "A low-cost Android phone, patchy internet, and very little time between houses.", TEAL)
 
-# 2. Problem
-frame("The problem", "Every home visit ends in paperwork")
-y = para("India has <b>more than 10.4 lakh ASHA workers</b> (government factsheet). Each serves roughly 1,000 people in her village "
-         "and is the first contact for pregnant women, newborns and young children.", 56, H - 120, 520)
-bullets([
-    "After each visit she fills a long register or an English-heavy app: name, pregnancy month, BP, weight, vaccines, warning signs.",
-    "She is standing in a courtyard with a BP machine in her hand, on a low-cost phone, often a slow typist and more at ease in Hindi or Bhojpuri.",
-    "So records are written hours or days later from memory, fields are left blank, vaccine dates are missed.",
-    "Worst of all, a danger sign such as <b>high BP with swelling and headache</b> can be written down and never acted on.",
-], 56, y - 16, 520)
-box(612, 300, 292, 120, "The person", "An ASHA in a village in Bihar or Uttar Pradesh. Visits several homes every working day. "
-    "Earns a fixed Rs 3,500 per month plus task incentives, so time spent on forms is time not spent on care.")
-box(612, 160, 292, 120, "How often it hurts", "Every visit, every day. Paperwork piles up at the end of the day, and the "
-    "supervisor (ANM, PHC) sees late or incomplete data, so missed vaccines and late referrals go unnoticed.")
+# 3. Problem in numbers
+new_page(); head("The problem", "Every home visit ends in paperwork")
+for i, (num, txt, col) in enumerate([("10.4 lakh", "ASHA workers in India, the first health contact for mothers and children", TEAL), ("~1,000", "people each ASHA looks after, all recorded by hand", ROSE), ("11", "danger signs we check that must never be missed", RED)]):
+    x = 48 + i * 292
+    c.setFillColor(WHITE); c.setStrokeColor(LINE); c.roundRect(x, 230, 270, 170, 16, fill=1, stroke=1)
+    c.setFillColor(col); c.setFont("B", 44); c.drawString(x + 22, 340, num)
+    para(txt, x + 22, 320, 226, ParagraphStyle("n", fontName="R", fontSize=15, leading=20, textColor=INK))
+para("Records are written late, fields are left empty, and warning signs are written down but <b>not acted on</b>. Apps that exist are in English and full of forms.", 48, 200, 860)
+para("Source for 10.4 lakh: Government of India factsheet. The 11 danger signs are the rules inside our app.", 48, 110, 860, small)
 
-# 3. Solution
-frame("The solution", "One sentence in, one complete record out")
-steps = [
-    ("1  Interview", "She taps one mic. The app asks aloud, like the register's columns: \"Mareez ka naam?\", \"Kaunsa mahina?\", \"BP kitna?\", \"Koi takleef?\", \"Koi teeka?\" She answers by voice, or says the whole visit at once."),
-    ("2  Understand", "Speech becomes a structured record: name, visit type, month, BP, weight, symptoms, vaccine. Anything not said stays empty. It never guesses."),
-    ("3  Read back", "The app reads the record aloud in Hindi and shows a large card: \"... kya yeh sahi hai?\""),
-    ("4  Confirm", "\"Haan\" saves. \"Nahin, aath mahine\" changes only that field and reads it back. \"Dobara\" starts again."),
-    ("5  Danger check", "Referral rules run on save. A red banner and a spoken instruction: refer to the ANM or PHC today, or call 108 for urgent signs."),
-]
-for i, (t, d) in enumerate(steps):
-    bx = 56 + i * 172
-    c.setFillColor(TEAL if i != 4 else ROSE); c.roundRect(bx, 150, 160, 230, 14, fill=1, stroke=0)
-    c.setFont("B", 15); c.setFillColor(colors.white); c.drawString(bx + 12, 352, t)
-    para(f"<font color='#EAF3F2'>{d}</font>", bx + 12, 336, 136, ParagraphStyle("st", fontName="R", fontSize=11.5, leading=15.5))
-para("Also by voice: <b>\"Aaj kiske ghar jaana hai?\"</b> reads out today's plan (open referrals, check-ups due, child vaccines due "
-     "within 7 days). <b>\"Meena Devi ka record dikhao\"</b> opens her record. A missing name or an impossible number is asked back.", 56, 128, 850, small)
+# 4. The idea
+new_page(); head("Our idea", "A short conversation instead of a form")
+steps = [("q1", "1. The app asks", "Out loud, in Hindi, one question at a time."), ("bp", "2. She answers", "In her own words. The record fills itself."), ("review", "3. It reads back", "She says \"haan\" to save, or fixes it by voice."), ("result", "4. It checks danger", "Warning signs are shown and spoken.")]
+for i, (img, t, d) in enumerate(steps):
+    x = 60 + i * 225
+    w = phone(img, x + 20, 150, 250)
+    para(f"<b>{t}</b>", x, 135, 200, ParagraphStyle("st", fontName="B", fontSize=15, leading=19, textColor=ROSE))
+    para(d, x, 112, 200, ParagraphStyle("sd", fontName="R", fontSize=12.5, leading=16, textColor=INK))
 
-# 4. Why voice first
-frame("Why voice comes first", "Speaking is how she already works")
-bullets([
-    "<b>Her hands and eyes are busy.</b> She is holding a BP cuff or a baby's card inside someone's home. Typing a long form there is slow and error-prone.",
-    "<b>She already reports by speaking</b>, to her ANM at monthly meetings. We capture that habit instead of replacing it with a form.",
-    "<b>Language and literacy.</b> Hindi, Bhojpuri-leaning Hindi and English medical words are mixed in one sentence (\"BP 130 by 90\", \"TT ka teeka\"). The app accepts all of it, in Devanagari or Roman script.",
-    "<b>The whole loop is voice:</b> input, read-back, correction, confirmation, the danger warning and the morning plan are all spoken. Buttons and typing exist only as a fallback.",
-    "<b>Without voice this is just another form she will not have time to fill.</b>",
-], 56, H - 126, 850)
+# 5. Step 1-2
+new_page(); head("Step 1 and 2", "The app asks. She answers.", w=560)
+points([
+    "The app speaks: <b>\"Mareez ka naam bataiye\"</b> (What is the patient's name?). Then pregnancy month, BP, weight, problems, vaccine.",
+    "She answers naturally: \"Sunita Devi\", \"saat\" (seven), \"150 by 100\".",
+    "Each answer appears at once as a green chip, so she can <b>see</b> what was understood.",
+    "Did not check weight? She says <b>\"nahin\"</b> and it moves on. An experienced worker can say the whole visit in one go, and the app asks only what is missing.",
+], 48, H - 125, 530)
+phone("q1", 596, 90, 340); phone("bp", 776, 90, 340)
 
-# 5. Prototype
-frame("What works today", "A working prototype, one core flow end to end")
-table([
-    ["Feature", "Status in the submitted build"],
-    ["Voice interview", "The app asks one question at a time (name, type, month, BP, weight, symptoms, vaccine) and skips what she already said; \"nahin\" skips a question"],
-    ["Hindi speech in, Hindi speech out", "Continuous recognition (hi-IN) that waits for a real pause; natural Google Hindi voice; live transcript on screen"],
-    ["Visit parsing", "Hindi/Hinglish rule parser (no key needed), or Claude via structured outputs when a key is set, with automatic fallback"],
-    ["Read-back and voice correction", "Only the corrected field changes and is highlighted; a missing name is asked; an impossible BP or weight is questioned"],
-    ["Danger-sign rules", "11 rules as data: high or very high BP, swelling with headache or blurred vision, bleeding, convulsions, fever, reduced baby movement, newborn not feeding, fast breathing"],
-    ["Today's plan by voice", "Open referrals, pregnancy check-ups (monthly, fortnightly from month 8), child vaccines from the immunisation schedule"],
-    ["Records", "Voice search, referral filter, patient history, CSV export for the supervisor"],
-    ["Engineering", "docker compose up with no .env; 26 automated tests; installable, opens offline; data stays on the device; synthetic demo patients"],
-], 56, H - 118, [260, 588])
+# 6. Step 3
+new_page(); head("Step 3", "It reads back. Fixing is just talking.", w=560)
+points([
+    "Before saving, the app reads the full record aloud: \"Sunita Devi, 7 months pregnant, BP 150 by 100... is this correct?\"",
+    "She says <b>\"haan\"</b> (yes) to save.",
+    "If something is wrong she simply says <b>\"nahin, aath mahine\"</b> (no, eight months). Only that one field changes, and it is highlighted.",
+    "Impossible numbers (like BP 310) are questioned. Nothing is guessed.",
+], 48, H - 125, 530)
+phone("review", 596, 90, 340); phone("fixed", 776, 90, 340)
 
-# 5b. Beyond one visit
-frame("Beyond one visit", "From recording a visit to following it through")
-table([
-    ["Feature", "What it does", "Why it matters"],
-    ["Referral follow-up by voice", "Every day the app asks: \"Meena Devi was referred 2 days ago. Did she reach the PHC?\" \"Haan\" closes it; \"nahi\" logs the attempt; after 3 days it tells her to inform the ANM", "Most referrals are lost after the advice is given. The loop is closed only when the family reaches care"],
-    ["Patient history", "Tap any name: all visits, a BP chart against the 140/90 lines, weight change, next check-up or vaccine date; read aloud on request", "Single visits become a running health record"],
-    ["Rising BP warning", "On save, BP is compared with her earlier visits: \"BP rising, 120/78 to 150/100\"", "Catches a worsening trend before it crosses the referral line"],
-    ["Installable, works offline", "Add to the home screen; opens and saves visits with no network (typed input, on-device parser); speech returns when online", "Villages have patchy networks; the record is never lost"],
-], 56, H - 118, [190, 380, 278])
+# 7. Step 4
+new_page(); head("Step 4", "Danger signs caught on the spot", w=640)
+points([
+    "When she saves, <b>11 simple rules</b> check the record. Example: high BP + swelling + headache in pregnancy.",
+    "A red warning appears <b>and is spoken</b>: \"Danger sign. Please refer to the ANM or PHC today.\" For the most serious signs it says call 108.",
+    "It also notices when BP has been <b>rising across visits</b>, even before it crosses the danger line.",
+    "It <b>never names a disease and never suggests medicine</b>. It only says: get her checked today.",
+], 48, H - 130, 600)
+phone("result", 730, 60, 400)
 
-# 6. Architecture
-frame("How it is built", "Simple, offline-tolerant, swappable parts")
-bullets([
-    "<b>Front end:</b> mobile-first installable web app (no app store), opens and saves offline, large text, one mic button, Hindi first with an English toggle. Runs in Chrome on a low-cost Android phone.",
-    "<b>Voice:</b> Web Speech API for recognition (hi-IN) and synthesis. Typed input feeds the same pipeline, so the app never dead-ends.",
-    "<b>Understanding:</b> POST /api/parse. With ANTHROPIC_API_KEY set, Claude extracts the record against a strict schema (never guess, never diagnose). Without a key, or on any error, a deterministic Hindi/Hinglish parser does the job. The same parser runs in the browser if the server is unreachable.",
-    "<b>Safety logic:</b> referral rules, read-back sentences, intents and the day plan are plain, tested functions shared by browser and server.",
-    "<b>Data:</b> records stay in on-device storage in the prototype; only transcript text reaches the parser endpoint.",
-], 56, H - 126, 850)
+# 8. After the visit
+new_page(); head("After the visit", "It remembers and it follows up", w=560)
+points([
+    "<b>Patient history:</b> tap any name to see all visits, a BP chart, weight change and the next check-up date.",
+    "<b>Referral follow-up:</b> next morning the app asks, \"Meena Devi was referred 2 days ago. Did she reach the PHC?\"",
+    "\"Haan\" closes it. \"Nahin\" means it asks again tomorrow. After 3 days it tells her to <b>inform the ANM</b> (her supervisor).",
+    "A referral is only finished when the family actually reaches care.",
+], 48, H - 125, 530)
+phone("history", 596, 90, 340); phone("followup", 776, 90, 340)
 
-# 7. Market
-frame("Addressable market", "Every ASHA is a daily user; the state is the buyer")
-table([
-    ["Layer", "Size", "Basis"],
-    ["Users (TAM)", "10.4 lakh ASHA workers", "Government factsheet figure for ASHAs working in rural India"],
-    ["People reached", "Roughly 1,000 people per ASHA", "ASHA norm under the National Health Mission (about one per 1,000 rural population)"],
-    ["Serviceable first market (SAM)", "Hindi-speaking states", "Bihar, Uttar Pradesh, Madhya Pradesh, Rajasthan, Jharkhand, Chhattisgarh, where Hindi recognition works today"],
-    ["Obtainable (SOM, year 1)", "1 block, then 1 district, then 1 state", "Pilot of about 200 ASHAs (about 2 lakh people), then district-wide through the same block office"],
-    ["Revenue model", "Rs 100 per ASHA per month, paid by the state NHM or a CSR partner", "Free for the ASHA. At full national scale: 10.4 lakh x Rs 1,200 = about Rs 125 crore a year"],
-], 56, H - 118, [190, 250, 408])
-para("The price is our assumption, set to cover speech and hosting costs (next slide) with margin. ASHAs never pay.", 56, 120, 848, small)
+# 9. Her day
+new_page(); head("Her whole day", "Plan, search, share. Works offline.", w=560)
+points([
+    "<b>Today's plan:</b> \"Aaj kiske ghar jaana hai?\" (Whose homes today?) It lists open referrals, check-ups due and vaccines due.",
+    "<b>Voice search:</b> say a name to open her record.",
+    "<b>Share with supervisor:</b> one tap downloads all records as a spreadsheet (CSV).",
+    "<b>Installs like an app</b> and opens with no internet. Visits are saved on the phone. (Speech needs internet; offline she can type.)",
+], 48, H - 125, 530)
+phone("home", 596, 90, 340); phone("records", 776, 90, 340)
 
-# 8. Dependencies
-frame("Third-party dependencies", "What we rely on, what it costs, what can go wrong")
-table([
-    ["Dependency", "Used for", "Cost", "Availability / risk", "Mitigation"],
-    ["Browser speech recognition (Chrome / Edge)", "Hindi speech to text in the prototype", "Free", "Needs internet; Chrome/Edge only; no Bhojpuri; vendor can change terms", "Typed fallback today; move to an Indic STT for production"],
-    ["Indic STT (Sarvam, AI4Bharat or Bhashini)", "Dialects, noisy rooms", "Sarvam lists Rs 30 per hour of audio; Bhashini is a government platform", "Price changes, rate limits, accuracy on dialects", "Keep STT behind one interface; benchmark on real ASHA audio before choosing"],
-    ["Claude API (optional)", "Robust extraction of the record from messy speech", "About 1,500 input + 200 output tokens per visit; cents per ASHA per month on a small model", "Transcript leaves the device; outages; refusals", "Rule parser is the default and the automatic fallback"],
-    ["Hosting", "Static app + one API endpoint", "Low (single container)", "Uptime", "App keeps working with on-device parsing if the server is down"],
-    ["Low-cost Android phones", "The ASHA's own device", "Already owned", "Old browsers, storage limits", "No install, small bundle, small records"],
-], 56, H - 112, [150, 150, 170, 190, 188])
-para("Audio per ASHA: about 250 visits a month x 30 seconds is about 2 hours, so roughly Rs 60 a month at Sarvam's listed rate before any volume discount.", 56, 92, 848, small)
+# 10. How it works inside
+new_page(); head("How it works inside", "Simple parts that each do one job")
+boxes = [("Listen", "Chrome turns her Hindi speech into text"), ("Understand", "Our Hindi/Hinglish rules turn text into a record. Claude AI is used if a key is added."), ("Read back", "The record is spoken back in a natural Hindi voice"), ("Check", "11 danger-sign rules run on save"), ("Save", "Stored on her phone; export to CSV")]
+for i, (t, d) in enumerate(boxes):
+    x = 48 + i * 176
+    card(x, 250, 160, 160, t, d, ROSE if i == 3 else TEAL)
+    if i < 4:
+        c.setFillColor(MUTED); c.setFont("B", 22); c.drawString(x + 162, 320, "›")
+points([
+    "<b>Works with no AI key at all.</b> The built-in rules understand Devanagari and Roman Hindi, like \"BP 130 by 90\" or \"saat mahine\".",
+    "<b>Easy to run:</b> one command (docker compose up). <b>26 automated tests</b> check the parsing, the rules and the follow-up logic.",
+], 48, 220, 860, gap=8)
 
-# 9. Go to market
-frame("Go-to-market", "Through the system she already works in")
-bullets([
-    "<b>Month 0-3: one-block pilot.</b> Partner with a block health office or a health NGO that already trains ASHAs. Train in the ASHA's monthly meeting; the app is one button and spoken Hindi.",
-    "<b>Measure against paper</b> in a comparable block: time per record under 1 minute; 90% of visits recorded the same day with key fields; 80% of flagged danger signs referred within 24 hours; on-time vaccination up 10 percentage points; 70% weekly use after 2 months.",
-    "<b>Month 3-12: district, then state.</b> Take pilot results to the District Programme Manager and the state NHM. Pay per active ASHA from NHM digital-health budgets or CSR.",
-    "<b>Fit the existing system:</b> CSV export to the supervisor today; sync to state reporting through the block office next, so the ASHA's workflow stays one sentence.",
-    "<b>Champions:</b> ASHA facilitators and ANMs see referrals the same day; that is the hook for supervisors.",
-], 56, H - 126, 850)
+# 11. Safety
+new_page(); head("Safety and trust", "Built to help her, never to replace a doctor")
+card(48, 250, 270, 160, "Never diagnoses", "It never names a disease or suggests medicine. It only says: refer today.", RED)
+card(345, 250, 270, 160, "Never guesses", "If she did not say it, the field stays empty. Strange numbers are asked again.", TEAL)
+card(642, 250, 270, 160, "Data stays with her", "Records stay on her phone. Demo patients are made up, not real people.", GREEN)
+para("Before real use: the danger-sign rules must be reviewed by doctors and the state health department, and we need patient consent, a phone lock and data protection approval (DPDP Act).", 48, 210, 860)
 
-# 10. Risks & safety
-frame("Risks and safety", "Built to help her, never to replace judgement")
-table([
-    ["Risk", "How we handle it"],
-    ["A misheard number hides a danger sign", "Every record is read back before saving; impossible values are asked back; unclear audio saves nothing and asks again"],
-    ["Overstepping into diagnosis", "The app never names a disease or suggests medicine; it only flags visits for referral (checked by a test)"],
-    ["Wrong thresholds", "Rules are data, reviewable and changeable by the state health department before rollout"],
-    ["Privacy of patient data", "Data stays on the phone in the prototype; production needs consent, encryption and state data-protection approval"],
-    ["Adoption: double work if paper is still demanded", "Pilot only with the block office on board from day one, so the app replaces the register rather than adding to it"],
-], 56, H - 118, [300, 548])
+# 12. Who pays, how it grows
+new_page(); head("Who pays and how it grows", "Free for the ASHA. Paid by the health system.")
+points([
+    "<b>Who uses it:</b> ASHA workers, first in Hindi-speaking states (Bihar, UP, MP, Rajasthan, Jharkhand, Chhattisgarh).",
+    "<b>Who pays:</b> the state National Health Mission or a CSR / NGO partner. Our assumed price: Rs 100 per ASHA per month.",
+    "<b>How it grows:</b> 5 ASHAs for 2 weeks, then 200 in one block, then a district, then a state.",
+    "<b>What we will measure:</b> time per visit record, visits recorded the same day, and how many referrals actually reach care.",
+    "<b>Why she will keep using it:</b> less writing, and a clear daily plan. Next we show the work she completed each month, which is how ASHAs are paid.",
+], 48, H - 120, 860)
 
-# 11. Roadmap
-frame("Next", "What Round 3 and the next 3 months add")
-bullets([
-    "<b>Bhojpuri and noisy rooms:</b> plug an Indic STT model in behind the existing voice interface and test on recorded ASHA audio.",
-    "<b>Screen-off, earphone mode:</b> the loop already listens for \"haan\" after every read-back; next, keep it running with the phone in her pocket.",
-    "<b>Supervisor view:</b> a block dashboard of open referrals and missed vaccines, built from the same records.",
-    "<b>Sync:</b> secure sync to state reporting through the block office.",
-    "<b>Field test:</b> 20 ASHAs for 2 weeks, measured against the targets on the go-to-market slide.",
-], 56, H - 126, 850)
+# 13. What's next
+new_page(); head("What we add next", "From working prototype to real service")
+card(48, 260, 270, 150, "More languages", "Bhojpuri and other dialects with Indian speech models (Bhashini, AI4Bharat, Sarvam).", TEAL)
+card(345, 260, 270, 150, "Supervisor screen", "ANMs see open referrals and missed vaccines for all their ASHAs.", ROSE)
+card(642, 260, 270, 150, "Government link", "Send records in the official RCH / ANMOL format, so nothing is entered twice.", GREEN)
+para("<b>Already done in this build:</b> voice interview, read-back and voice correction, 11 danger rules, patient history, daily referral follow-up, today's plan, voice search, CSV export, works offline, live online demo.", 48, 225, 860)
 
-# 11b. Path to product
-frame("Path to product", "What turns the prototype into a deployed service")
-table([
-    ["Area", "What we add", "Status"],
-    ["Trust and safety", "Danger-sign thresholds reviewed by a doctor and the state health department; PIN lock, encryption on the phone, patient consent, DPDP Act compliance", "Rules already stored as data for review"],
-    ["Government systems", "Export in the RCH / ANMOL format and ABHA ID linking, so nothing is entered twice", "CSV export works today"],
-    ["Why ASHAs keep using it", "Monthly view of completed tasks and the incentive they earn (rates configurable per state)", "Built on the same records"],
-    ["Supervisor (ANM)", "One screen with open referrals and missed vaccines for 10 to 15 ASHAs", "Follow-up log already stored per referral"],
-    ["Dialects and devices", "Indic STT for Bhojpuri and noisy rooms; IVR for basic phones", "Voice layer is one swappable module"],
-    ["Proof", "Pilot: 5 ASHAs for 2 weeks, then 200 in one block; measure time per visit and referrals closed", "Working build and demo ready"],
-], 56, H - 118, [170, 470, 208])
-
-# 12. Close
-dark_page()
-c.setFont("B", 40); c.setFillColor(colors.white); c.drawString(64, 330, "One sentence. One complete record.")
-c.setFont("R", 22); c.setFillColor(colors.HexColor("#DDEBEA")); c.drawString(64, 290, "And no danger sign left unacted on.")
-para("<font color='#F7C9D6'>Try it:</font> <font color='#FFFFFF'>docker compose up, open http://localhost:3000 in Chrome, tap the mic and speak a visit in Hindi. "
-     "The code, the demo video and this deck describe the same product: ASHA Saathi.</font>", 64, 230, 820,
-     ParagraphStyle("cl", fontName="R", fontSize=15, leading=22))
-c.setFont("R", 11); c.setFillColor(PINK)
-c.drawString(64, 60, "Team Room_Mates  ·  India Runs on Voice (Scaler x Wispr Flow)  ·  Healthcare access  ·  Synthetic data only")
-
+# 14. Close
+new_page(dark=True)
+c.setFillColor(WHITE); c.setFont("B", 40); c.drawString(60, 380, "One conversation. One complete record.")
+c.setFillColor(PINK); c.setFont("B", 26); c.drawString(60, 338, "And no danger sign left behind.")
+c.setFillColor(WHITE); c.roundRect(60, 90, 150, 150, 12, fill=1, stroke=0); qrcode(LIVE, 68, 98, 134)
+para(f"<font color='#FFFFFF'><b>Scan to try it now</b><br/>{LIVE}<br/><br/><b>Watch the 2-minute demo:</b> {VIDEO}<br/><b>Read the code:</b> {GIT}<br/><br/>Team Room_Mates · India Runs on Voice (Scaler x Wispr Flow)</font>", 232, 238, 600, ParagraphStyle("end", fontName="R", fontSize=15, leading=21))
 c.save()
 print("pages", page[0])
