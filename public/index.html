@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ASHA Saathi · आशा साथी</title>
-  <meta name="description" content="Voice-first visit records for ASHA workers. Speak one sentence in Hindi, the record fills itself, danger signs are flagged for referral.">
+  <meta name="description" content="Voice-first home-visit records for ASHA workers. Speak one sentence in Hindi, the record fills itself, danger signs are flagged for referral.">
   <meta name="theme-color" content="#0E3B3C">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230E3B3C'/%3E%3Crect x='25' y='12' width='14' height='26' rx='7' fill='%23F7C9D6'/%3E%3Cpath d='M18 32a14 14 0 0 0 28 0' stroke='%23F7C9D6' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 46v7' stroke='%23F7C9D6' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,142 +13,241 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <!-- Icon sprite (stroke icons, 24x24) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5M8.5 21.5h7"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5L2.5 20h19L12 3.5z"/><path d="M12 10v4.5M12 17.2v.3"/></symbol>
+      <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5v14l-4.5-4.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 19.5h15"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></symbol>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11"/><circle cx="4.5" cy="6.5" r=".6"/><circle cx="4.5" cy="12" r=".6"/><circle cx="4.5" cy="17.5" r=".6"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17.2v.3"/></symbol>
+      <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4.5h11l-2 4 2 4H5"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.3 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/><path d="M8 12.5h2l1-2 2 4 1-2h2"/></symbol>
+      <symbol id="i-syringe" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5M17 7l-9.5 9.5-3 .5.5-3L14.5 4.5"/><path d="M10 9.5l1.5 1.5M8 11.5l1.5 1.5M4.5 19.5L7 17"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2.5 12h4l2-5 4 10 2.5-6 1.5 1h5"/></symbol>
+      <symbol id="i-scale" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M7.5 11a4.5 4.5 0 0 1 9 0z"/><path d="M12 11l1.6-2.6"/></symbol>
+      <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M10 14.5V5a2 2 0 1 1 4 0v9.5a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+      <symbol id="i-chrome" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.2M9 13.7l-4.1-7M15 13.7l-4.1 7.2"/></symbol>
+    </defs>
+  </svg>
+
   <div class="stage">
+    <!-- Desktop guide panel -->
     <aside class="story" aria-label="About ASHA Saathi">
       <div class="brand">
-        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-mark"><svg class="i"><use href="#i-mic"/></svg></span>
         <div>
           <p class="eyebrow">India Runs on Voice · Healthcare access</p>
           <h1>ASHA Saathi <span class="deva">आशा साथी</span></h1>
         </div>
       </div>
-      <p class="lede">India's 10 lakh ASHA workers record every home visit on paper or in English-heavy apps. <strong>ASHA Saathi lets her speak one sentence in Hindi.</strong> The record fills itself, she confirms by voice, and danger signs are flagged for referral on the spot.</p>
+      <p class="lede">ASHA workers record every home visit on paper. With ASHA Saathi she <strong>speaks one sentence in Hindi</strong>, the record fills itself, she confirms by voice, and danger signs are flagged for referral.</p>
 
-      <ol class="loop" id="loop" aria-label="Voice loop">
-        <li data-step="listen"><span>1</span>सुनना<small>Listen</small></li>
-        <li data-step="understand"><span>2</span>समझना<small>Understand</small></li>
-        <li data-step="readback"><span>3</span>पढ़कर सुनाना<small>Read back</small></li>
-        <li data-step="confirm"><span>4</span>पुष्टि<small>Confirm</small></li>
-        <li data-step="check"><span>5</span>खतरे की जांच<small>Danger check</small></li>
+      <h2 class="guide-title">Try it in 3 steps</h2>
+      <ol class="guide">
+        <li><span class="num">1</span><div><b>Tap the pink mic</b><small>Allow the microphone when Chrome asks.</small></div></li>
+        <li><span class="num">2</span><div><b>Read the sentence shown on screen</b><small>Speak normally. Pauses are fine. Tap <em>Done</em> when finished.</small></div></li>
+        <li><span class="num">3</span><div><b>Listen, then say “हाँ” to save</b><small>Or correct it: “नहीं, आठ महीने”.</small></div></li>
       </ol>
 
       <section class="hood" aria-live="polite">
         <header>
-          <h2>Under the hood</h2>
+          <h2>Live: what the app understood</h2>
           <span class="engine" id="engineBadge">…</span>
         </header>
-        <div class="hood-row">
-          <label>She said</label>
-          <p id="hoodTranscript" class="transcript-out">Tap the mic and speak, or try a sample visit.</p>
+        <div class="loop" id="loop">
+          <span data-step="listen">Listen</span><svg class="i sep"><use href="#i-chevron"/></svg>
+          <span data-step="understand">Understand</span><svg class="i sep"><use href="#i-chevron"/></svg>
+          <span data-step="readback">Read back</span><svg class="i sep"><use href="#i-chevron"/></svg>
+          <span data-step="confirm">Confirm</span><svg class="i sep"><use href="#i-chevron"/></svg>
+          <span data-step="check">Danger check</span>
         </div>
         <div class="hood-row">
-          <label>Structured record <span id="hoodMs" class="muted"></span></label>
+          <label>She said</label>
+          <p id="hoodTranscript" class="transcript-out">Nothing yet. Tap the mic and speak.</p>
+        </div>
+        <div class="hood-row">
+          <label>Structured record <span id="hoodMs" class="faint"></span></label>
           <pre id="hoodJson" class="json">{ }</pre>
         </div>
         <div class="hood-row">
-          <label>Rules triggered</label>
-          <p id="hoodRules" class="muted">None yet</p>
+          <label>Referral rules</label>
+          <p id="hoodRules" class="faint">Run after she confirms.</p>
         </div>
       </section>
-      <p class="fineprint">Prototype for the Scaler × Wispr Flow hackathon. Synthetic patients only. Records stay on this device. The app never diagnoses; it only flags visits for referral.</p>
+      <p class="fineprint">Prototype for the Scaler × Wispr Flow hackathon. Synthetic patients. Records stay in this browser. The app never diagnoses; it only flags visits for referral.</p>
     </aside>
 
+    <!-- The app -->
     <main class="phone" id="app" aria-label="ASHA Saathi app">
       <header class="topbar">
-        <div>
-          <p class="hello" data-i18n="hello">नमस्ते दीदी</p>
-          <p class="date" id="today"></p>
+        <div class="tb-brand">
+          <span class="tb-mark"><svg class="i"><use href="#i-mic"/></svg></span>
+          <div>
+            <p class="tb-name">आशा साथी</p>
+            <p class="tb-date" id="today"></p>
+          </div>
         </div>
-        <div class="topbar-actions">
-          <button class="chip-btn" id="langToggle" aria-label="Switch language">EN</button>
-          <button class="chip-btn" id="resetDemo" title="Reset sample data" aria-label="Reset sample data">↺</button>
+        <div class="tb-actions">
+          <button class="icon-btn ghost" id="helpBtn" aria-label="How to use / कैसे इस्तेमाल करें"><svg class="i"><use href="#i-help"/></svg></button>
+          <button class="icon-btn ghost" id="resetDemo" aria-label="Reset sample data"><svg class="i"><use href="#i-refresh"/></svg></button>
         </div>
       </header>
 
+      <div class="banner" id="browserBanner" hidden></div>
+
       <div class="screens">
-        <section class="screen is-active" id="screen-today" aria-labelledby="todayTitle">
+        <!-- TODAY -->
+        <section class="screen is-active" id="screen-today">
+          <button class="hero" id="heroMic">
+            <span class="hero-mic"><svg class="i"><use href="#i-mic"/></svg></span>
+            <span class="hero-text">
+              <b>नई विज़िट बोलें</b>
+              <span>Record a visit by voice</span>
+            </span>
+            <svg class="i hero-go"><use href="#i-chevron"/></svg>
+          </button>
+
           <div class="stats">
-            <div class="stat"><b id="statVisits">0</b><span data-i18n="statVisits">इस महीने विज़िट</span></div>
-            <div class="stat warn"><b id="statReferrals">0</b><span data-i18n="statReferrals">रेफ़रल बाकी</span></div>
-            <div class="stat"><b id="statDue">0</b><span data-i18n="statDue">आज के घर</span></div>
+            <div class="stat"><b id="statVisits">0</b><span>विज़िट इस महीने<br><em>Visits this month</em></span></div>
+            <div class="stat warn"><b id="statReferrals">0</b><span>रेफ़रल बाकी<br><em>Referrals open</em></span></div>
+            <div class="stat"><b id="statDue">0</b><span>आज के घर<br><em>Homes today</em></span></div>
           </div>
 
-          <div class="card plan">
+          <div class="card">
             <div class="card-head">
-              <h2 id="todayTitle" data-i18n="todayTitle">आज का प्लान</h2>
-              <button class="ghost-btn" id="speakPlan"><span aria-hidden="true">🔊</span> <span data-i18n="speakPlan">सुनाओ</span></button>
+              <div>
+                <h2>आज का प्लान</h2>
+                <p class="sub">Today's plan</p>
+              </div>
+              <button class="pill-btn" id="speakPlan"><svg class="i"><use href="#i-speaker"/></svg>सुनाओ · Play</button>
             </div>
             <ul class="plan-list" id="planList"></ul>
-            <p class="hint" data-i18n="planHint">बोलकर पूछें: “आज किसके घर जाना है?”</p>
+            <button class="ask-row" id="askPlan">
+              <svg class="i"><use href="#i-mic"/></svg>
+              <span>बोलकर पूछें <b>“आज किसके घर जाना है?”</b><em>Ask by voice</em></span>
+            </button>
           </div>
 
-          <div class="card try">
-            <h3 data-i18n="tryTitle">सैंपल विज़िट आज़माएँ</h3>
-            <p class="muted small" data-i18n="tryHint">माइक न हो तो इनमें से कोई चुनें। ऐप वैसे ही सुनकर भरेगा।</p>
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>बिना माइक आज़माएँ</h2>
+                <p class="sub">No mic? Try a sample visit</p>
+              </div>
+            </div>
             <div class="samples" id="samples"></div>
           </div>
         </section>
 
-        <section class="screen" id="screen-records" aria-labelledby="recordsTitle">
-          <div class="records-head">
-            <h2 id="recordsTitle" data-i18n="recordsTitle">रिकॉर्ड</h2>
-            <button class="ghost-btn" id="exportCsv"><span aria-hidden="true">⬇</span> CSV</button>
+        <!-- RECORDS -->
+        <section class="screen" id="screen-records">
+          <div class="card-head records-head">
+            <div>
+              <h2>रिकॉर्ड</h2>
+              <p class="sub">Visit records</p>
+            </div>
+            <button class="pill-btn" id="exportCsv"><svg class="i"><use href="#i-download"/></svg>CSV</button>
           </div>
           <div class="search">
-            <input id="searchInput" type="search" placeholder="नाम से खोजें" aria-label="Search by name">
-            <button class="icon-btn" id="searchMic" aria-label="Search by voice">🎤</button>
+            <svg class="i"><use href="#i-search"/></svg>
+            <input id="searchInput" type="search" placeholder="नाम से खोजें · Search by name" aria-label="Search by name">
+            <button class="icon-btn" id="searchMic" aria-label="Search by voice"><svg class="i"><use href="#i-mic"/></svg></button>
           </div>
           <div class="filters">
-            <button class="filter is-on" data-filter="all" data-i18n="filterAll">सभी</button>
-            <button class="filter" data-filter="referral" data-i18n="filterReferral">रेफ़रल ज़रूरी</button>
+            <button class="filter is-on" data-filter="all">सभी · All</button>
+            <button class="filter" data-filter="referral">रेफ़रल ज़रूरी · Needs referral</button>
           </div>
           <ul class="record-list" id="recordList"></ul>
         </section>
       </div>
 
       <nav class="tabbar" aria-label="Main">
-        <button class="tab is-active" data-screen="today"><span aria-hidden="true">☀</span><span data-i18n="tabToday">आज</span></button>
-        <button class="mic-fab" id="micFab" aria-label="Record a visit by speaking">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" fill="none" stroke-width="2" stroke-linecap="round"/></svg>
-        </button>
-        <button class="tab" data-screen="records"><span aria-hidden="true">☰</span><span data-i18n="tabRecords">रिकॉर्ड</span></button>
+        <button class="tab is-active" data-screen="today"><svg class="i"><use href="#i-home"/></svg><span>आज · Today</span></button>
+        <button class="mic-fab" id="micFab" aria-label="Record a visit by voice"><svg class="i"><use href="#i-mic"/></svg></button>
+        <button class="tab" data-screen="records"><svg class="i"><use href="#i-list"/></svg><span>रिकॉर्ड · Records</span></button>
       </nav>
 
+      <!-- Voice sheet -->
       <div class="sheet" id="sheet" hidden>
         <div class="sheet-body">
-          <button class="sheet-close" id="sheetClose" aria-label="Close">✕</button>
+          <div class="sheet-top">
+            <span class="status" id="status"><i></i><span id="statusText">सुन रही हूँ · Listening</span></span>
+            <button class="icon-btn ghost" id="sheetClose" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+          </div>
 
+          <!-- LISTEN -->
           <div class="phase" id="phase-listen">
-            <p class="phase-title" id="listenTitle">सुन रही हूँ…</p>
-            <div class="orb" id="orb" aria-hidden="true"><span></span><span></span><span></span></div>
-            <p class="live" id="liveTranscript" aria-live="polite"></p>
-            <p class="hint" id="listenHint">बोलें: नाम, महीना, बीपी, लक्षण, टीका</p>
-          </div>
-
-          <div class="phase" id="phase-review" hidden>
-            <p class="phase-title" data-i18n="reviewTitle">क्या यह सही है?</p>
-            <div class="visit-card" id="reviewCard"></div>
-            <p class="ask" id="askLine" aria-live="polite"></p>
-            <div class="actions">
-              <button class="btn primary" id="btnConfirm">✓ <span data-i18n="confirm">सही है, सेव करें</span></button>
-              <button class="btn" id="btnCorrect">🎤 <span data-i18n="correct">सुधारें</span></button>
-              <button class="btn subtle" id="btnRedo">↺ <span data-i18n="redo">दोबारा</span></button>
+            <h3 class="phase-title" id="listenTitle">बोलिए <span>Speak now</span></h3>
+            <div class="say-card" id="sayCard">
+              <p class="say-label"><svg class="i"><use href="#i-speaker"/></svg>ऐसे बोलें · Read this aloud</p>
+              <p class="say-text" id="sayText"></p>
             </div>
-            <p class="hint" data-i18n="reviewHint">बोलें “हाँ”, या सुधार, जैसे “नहीं, आठ महीने”</p>
+            <div class="checklist" id="checklist"></div>
+            <div class="live-box">
+              <p class="live-label">आपने बोला · You said</p>
+              <p class="live" id="liveTranscript" aria-live="polite"><span class="faint">…</span></p>
+            </div>
+            <div class="wave" id="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+            <button class="btn primary" id="btnDone"><svg class="i"><use href="#i-check"/></svg>बोल दिया · Done</button>
           </div>
 
-          <form class="type-fallback" id="typeForm">
-            <input id="typeInput" autocomplete="off" placeholder="या यहाँ लिखें…" aria-label="Type instead of speaking">
-            <button type="submit" class="ghost-btn" data-i18n="send">भेजें</button>
-          </form>
+          <!-- REVIEW -->
+          <div class="phase" id="phase-review" hidden>
+            <h3 class="phase-title">क्या यह सही है? <span>Is this correct?</span></h3>
+            <dl class="visit-card" id="reviewCard"></dl>
+            <div class="answer-hint" id="answerHint">
+              <svg class="i"><use href="#i-mic"/></svg>
+              <span>बोलें <b>“हाँ”</b> सेव करने के लिए, या सुधार बताएँ जैसे <b>“नहीं, आठ महीने”</b><em>Say “haan” to save, or say a correction</em></span>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btnConfirm"><svg class="i"><use href="#i-check"/></svg>सही है, सेव करें · Save</button>
+              <button class="btn" id="btnCorrect"><svg class="i"><use href="#i-mic"/></svg>सुधारें · Fix</button>
+              <button class="btn" id="btnRedo"><svg class="i"><use href="#i-refresh"/></svg>दोबारा · Redo</button>
+            </div>
+          </div>
 
+          <!-- RESULT -->
           <div class="phase" id="phase-result" hidden>
             <div id="resultBox"></div>
             <div class="actions">
-              <button class="btn primary" id="btnNext" data-i18n="nextVisit">अगली विज़िट</button>
-              <button class="btn subtle" id="btnDone" data-i18n="done">हो गया</button>
+              <button class="btn primary" id="btnNext"><svg class="i"><use href="#i-mic"/></svg>अगली विज़िट · Next visit</button>
+              <button class="btn wide" id="btnDoneAll">हो गया · Close</button>
             </div>
           </div>
+
+          <form class="type-row" id="typeForm">
+            <svg class="i"><use href="#i-keyboard"/></svg>
+            <input id="typeInput" autocomplete="off" placeholder="या यहाँ लिखें · or type here" aria-label="Type instead of speaking">
+            <button type="submit" class="pill-btn">भेजें · Send</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- First-run guide -->
+      <div class="guide-overlay" id="guideOverlay" hidden>
+        <div class="guide-card" role="dialog" aria-labelledby="guideTitle">
+          <span class="guide-mark"><svg class="i"><use href="#i-mic"/></svg></span>
+          <h2 id="guideTitle">आशा साथी कैसे काम करता है</h2>
+          <p class="sub">How ASHA Saathi works</p>
+          <ol class="guide-steps">
+            <li><span class="num">1</span><div><b>गुलाबी माइक दबाएँ</b><small>Tap the pink mic. Allow the microphone.</small></div></li>
+            <li><span class="num">2</span><div><b>स्क्रीन पर लिखा वाक्य बोलें</b><small>Read the sentence on screen. Then tap “Done”.</small></div></li>
+            <li><span class="num">3</span><div><b>सुनें, फिर “हाँ” बोलें</b><small>The app reads it back. Say “haan” to save, or correct it.</small></div></li>
+          </ol>
+          <p class="guide-note"><svg class="i"><use href="#i-chrome"/></svg>Voice works in Chrome or Edge. No mic? Use a sample visit or type.</p>
+          <button class="btn primary" id="guideStart"><svg class="i"><use href="#i-check"/></svg>समझ गई, शुरू करें · Start</button>
         </div>
       </div>
 

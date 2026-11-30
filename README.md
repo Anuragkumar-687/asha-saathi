@@ -41,6 +41,14 @@ docker compose up
 
 Open **http://localhost:3000** in **Chrome or Edge** (they support Hindi speech recognition) and allow the microphone.
 
+**Using it (also shown in the app's first-run guide):**
+
+1. Tap the pink mic.
+2. Read the sentence shown on screen (or describe your own visit). Pauses are fine; the app waits for a real silence, and the checklist turns green as each part is understood. Tap **Done** when finished.
+3. The app reads the record back in Hindi. Say **"हाँ"** to save, or correct it ("नहीं, आठ महीने").
+
+The app speaks with the natural *Google हिन्दी* voice when the browser has it, and shows the voice in use in the side panel.
+
 - No `.env` and no API keys are needed. The app starts and the full voice loop works with the built-in Hindi/Hinglish parser.
 - No mic, or another browser? Every step also accepts typing, and the **sample visits** on the home screen run the exact same pipeline.
 - Optional: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` to parse visits with Claude. If the call fails, times out or is declined, the app falls back to the rule parser automatically.

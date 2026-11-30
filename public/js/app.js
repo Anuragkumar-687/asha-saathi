@@ -1,4 +1,4 @@
-// ASHA Saathi app controller: the hands-free voice loop and the screens.
+// ASHA Saathi app controller: the guided voice loop and the screens.
 import * as voice from './voice.js';
 import { parseVisit, applyCorrection, missingRequired, implausibleFields, extractName, extractAges } from './core/parser.js';
 import { checkDangerSigns, referralMessage } from './core/rules.js';
@@ -8,178 +8,70 @@ import * as store from './store.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
+const icon = (name, cls = '') => `<svg class="i ${cls}"><use href="#i-${name}"/></svg>`;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const T = {
-  hi: {
-    hello: 'नमस्ते दीदी', statVisits: 'इस महीने विज़िट', statReferrals: 'रेफ़रल बाकी', statDue: 'आज के घर',
-    todayTitle: 'आज का प्लान', speakPlan: 'सुनाओ', planHint: 'बोलकर पूछें: “आज किसके घर जाना है?”',
-    tryTitle: 'सैंपल विज़िट आज़माएँ', tryHint: 'माइक न हो तो इनमें से कोई चुनें। ऐप वैसे ही सुनकर भरेगा।',
-    recordsTitle: 'रिकॉर्ड', filterAll: 'सभी', filterReferral: 'रेफ़रल ज़रूरी', tabToday: 'आज', tabRecords: 'रिकॉर्ड',
-    send: 'भेजें', reviewTitle: 'क्या यह सही है?', confirm: 'सही है, सेव करें', correct: 'सुधारें', redo: 'दोबारा',
-    reviewHint: 'बोलें “हाँ”, या सुधार, जैसे “नहीं, आठ महीने”', nextVisit: 'अगली विज़िट', done: 'हो गया',
-    listening: 'सुन रही हूँ…', thinking: 'समझ रही हूँ…', typeHere: 'या यहाँ लिखें…',
-    listenHint: 'बोलें: नाम, महीना, बीपी, लक्षण, टीका', noMic: 'इस ब्राउज़र में माइक नहीं चलता। नीचे लिखें या सैंपल चुनें।',
-    notClear: 'आवाज़ साफ़ नहीं आई, कृपया दोबारा बोलें।', askName: 'मरीज़ का नाम क्या है?',
-    askType: 'यह गर्भवती महिला है, नवजात है, या बच्चा?', notUnderstood: 'समझ नहीं आया। “हाँ” बोलें, या जो गलत है वह बोलें।',
-    askFix: 'बोलिए, क्या बदलना है?',
-    saved: 'सेव हो गया।', savedTitle: 'विज़िट सेव हो गई', noDanger: 'कोई खतरे का संकेत नहीं मिला।',
-    dangerTitle: 'खतरे का संकेत', referralNeeded: 'रेफ़रल ज़रूरी', referralDone: 'रेफ़र कर दिया', markReferred: 'रेफ़र कर दिया ✓',
-    empty: 'आज कोई घर बाकी नहीं है।', noRecords: 'कोई रिकॉर्ड नहीं मिला।', searchPh: 'नाम से खोजें',
-    changedTo: 'ठीक है, बदल दिया।', reset: 'सैंपल डेटा फिर से लोड हुआ।', exported: 'CSV डाउनलोड हो गई।',
-    checkQuestion: (f, v) => `${f} ${v} बताया, क्या यह सही है?`,
-  },
-  en: {
-    hello: 'Namaste Didi', statVisits: 'Visits this month', statReferrals: 'Referrals open', statDue: 'Homes today',
-    todayTitle: "Today's plan", speakPlan: 'Read out', planHint: 'Ask by voice: “Aaj kiske ghar jaana hai?”',
-    tryTitle: 'Try a sample visit', tryHint: 'No mic? Pick one. The app processes it exactly like speech.',
-    recordsTitle: 'Records', filterAll: 'All', filterReferral: 'Needs referral', tabToday: 'Today', tabRecords: 'Records',
-    send: 'Send', reviewTitle: 'Is this correct?', confirm: 'Correct, save', correct: 'Correct it', redo: 'Redo',
-    reviewHint: 'Say “haan”, or a fix like “nahin, aath mahine”', nextVisit: 'Next visit', done: 'Done',
-    listening: 'Listening…', thinking: 'Understanding…', typeHere: 'or type here…',
-    listenHint: 'Say: name, month, BP, symptoms, vaccine', noMic: 'Mic is not supported in this browser. Type below or pick a sample.',
-    notClear: 'I could not hear clearly, please say it again.', askName: "What is the patient's name?",
-    askType: 'Is this a pregnant woman, a newborn, or a child?', notUnderstood: 'I did not understand. Say “haan”, or say what is wrong.',
-    askFix: 'Tell me what to change.',
-    saved: 'Saved.', savedTitle: 'Visit saved', noDanger: 'No danger signs found.',
-    dangerTitle: 'Danger sign', referralNeeded: 'Needs referral', referralDone: 'Referred', markReferred: 'Mark referred ✓',
-    empty: 'No homes due today.', noRecords: 'No records found.', searchPh: 'Search by name',
-    changedTo: 'Okay, updated.', reset: 'Sample data reloaded.', exported: 'CSV downloaded.',
-    checkQuestion: (f, v) => `You said ${f} ${v}, is that right?`,
-  },
-};
+/* Sentences we show her to read aloud (with a roman version for non-Hindi readers). */
+const EXAMPLES = [
+  { hi: 'सुनीता देवी, सात महीने की गर्भवती, बीपी 130 बाय 90, पैरों में सूजन, टीटी का दूसरा टीका लग गया', roman: 'Sunita Devi, saat mahine ki garbhvati, BP 130 by 90, pairon mein sujan, TT ka doosra teeka lag gaya' },
+  { hi: 'मीना देवी, आठ महीने की गर्भवती, बीपी 150 बाय 100, सूजन और सिर दर्द', roman: 'Meena Devi, aath mahine ki garbhvati, BP 150 by 100, sujan aur sir dard' },
+  { hi: 'रानी देवी का बेटा, 3 महीने का, पेंटा का टीका लगा, वज़न 5 किलो', roman: 'Rani Devi ka beta, 3 mahine ka, penta ka teeka laga, vajan 5 kilo' },
+];
 
 const SAMPLES = [
-  { tag: { hi: 'गर्भवती · खतरे का संकेत', en: 'Pregnancy · danger sign' }, text: 'सुनीता देवी सात महीने की गर्भवती बीपी 150 बाय 100 पैरों में सूजन सिर दर्द टीटी का दूसरा टीका लग गया' },
-  { tag: { hi: 'बच्चा · टीका', en: 'Child · vaccine' }, text: 'रानी देवी का बेटा 3 महीने का पेंटा का टीका लगा वजन 5.6 किलो' },
-  { tag: { hi: 'Hinglish', en: 'Hinglish' }, text: 'Kavita Devi, 6 mahine ki garbhvati, BP 120 by 80, vajan 52 kilo' },
-  { tag: { hi: 'नवजात · तुरंत रेफ़रल', en: 'Newborn · urgent' }, text: 'पूजा कुमारी नवजात 6 दिन का बुखार है दूध नहीं पी रहा' },
+  { tag: 'गर्भवती · खतरे का संकेत / Pregnancy · danger sign', text: 'सुनीता देवी सात महीने की गर्भवती बीपी 150 बाय 100 पैरों में सूजन सिर दर्द टीटी का दूसरा टीका लग गया' },
+  { tag: 'बच्चा · टीका / Child · vaccine', text: 'रानी देवी का बेटा 3 महीने का पेंटा का टीका लगा वजन 5.6 किलो' },
+  { tag: 'Hinglish', text: 'Kavita Devi, 6 mahine ki garbhvati, BP 120 by 80, vajan 52 kilo' },
+  { tag: 'नवजात · तुरंत रेफ़रल / Newborn · urgent', text: 'पूजा कुमारी नवजात 6 दिन का बुखार है दूध नहीं पी रहा' },
 ];
 
-const state = {
-  lang: 'hi',
-  visits: store.loadVisits(),
-  engine: 'rules',
-  filter: 'all',
-  query: '',
-  flow: 0, // incremented to cancel an ongoing voice flow
+const STATUS = {
+  listening: 'सुन रही हूँ · Listening',
+  thinking: 'समझ रही हूँ · Understanding',
+  speaking: 'बोल रही हूँ · Speaking',
+  waiting: 'आपका इंतज़ार · Waiting for you',
+  done: 'हो गया · Done',
 };
 
-const t = (k) => T[state.lang][k];
-const ttsLang = () => (state.lang === 'hi' ? 'hi-IN' : 'en-IN');
+const state = {
+  visits: store.loadVisits(),
+  filter: 'all',
+  query: '',
+  flow: 0,          // incremented to cancel an ongoing voice flow
+  micBlocked: false,
+  listening: false,
+  example: 0,
+};
 
-function esc(s) {
-  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* ---------------- Small UI helpers ---------------- */
+
+function setStatus(kind, text) {
+  const el = $('#status');
+  el.className = `status ${kind}`;
+  $('#statusText').textContent = text || STATUS[kind];
+  $('#wave').classList.toggle('on', kind === 'listening');
 }
 
-/* ---------------- Rendering ---------------- */
-
-function applyI18n() {
-  document.documentElement.lang = state.lang;
-  $$('[data-i18n]').forEach((el) => { const v = t(el.dataset.i18n); if (typeof v === 'string') el.textContent = v; });
-  $('#langToggle').textContent = state.lang === 'hi' ? 'EN' : 'हिं';
-  $('#typeInput').placeholder = t('typeHere');
-  $('#searchInput').placeholder = t('searchPh');
-  $('#today').textContent = new Date().toLocaleDateString(state.lang === 'hi' ? 'hi-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
-  renderAll();
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { el.hidden = true; }, 3200);
 }
 
-function renderAll() {
-  renderToday();
-  renderRecords();
-  renderSamples();
+function showBanner(html) {
+  const b = $('#browserBanner');
+  b.innerHTML = `${icon('alert')}<span>${html}</span>`;
+  b.hidden = false;
 }
-
-function renderToday() {
-  const plan = todayPlan(state.visits);
-  const icons = { referral: '🚩', checkup: '🤰', vaccine: '💉' };
-  $('#planList').innerHTML = plan.length
-    ? plan.map((i) => `<li class="plan-item ${i.kind}"><div class="plan-dot" aria-hidden="true">${icons[i.kind]}</div><div><b>${esc(i.name)}</b><span>${esc(i[state.lang])}</span></div></li>`).join('')
-    : `<li class="empty">${t('empty')}</li>`;
-  const month = new Date().getMonth();
-  $('#statVisits').textContent = state.visits.filter((v) => new Date(v.created_at).getMonth() === month).length;
-  $('#statReferrals').textContent = state.visits.filter((v) => v.referral && !v.referral_done).length;
-  $('#statDue').textContent = new Set(plan.map((i) => i.name)).size;
-}
-
-function summary(v) {
-  const L = state.lang;
-  const months = L === 'hi' ? 'महीने' : 'months';
-  const bits = [];
-  if (v.visit_type) {
-    const age = v.pregnancy_month ? ` · ${v.pregnancy_month} ${months}` : v.child_age_months ? ` · ${v.child_age_months} ${months}` : '';
-    bits.push(VISIT_TYPES[v.visit_type][L] + age);
-  }
-  if (v.bp_systolic) bits.push(`BP ${v.bp_systolic}/${v.bp_diastolic}`);
-  if (v.weight_kg) bits.push(`${v.weight_kg} kg`);
-  if (v.symptoms?.length) bits.push(v.symptoms.map((s) => symptomLabel(s, L)).join(', '));
-  if (v.vaccine_given) bits.push(vaccineLabel(v.vaccine_given, L));
-  return bits.join(' · ');
-}
-
-function renderRecords() {
-  const q = state.query.trim().toLowerCase();
-  const list = [...state.visits]
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-    .filter((v) => (state.filter === 'referral' ? v.referral && !v.referral_done : true))
-    .filter((v) => (q ? (v.patient_name || '').toLowerCase().includes(q) : true));
-  $('#recordList').innerHTML = list.length ? list.map((v) => {
-    const open = v.referral && !v.referral_done;
-    const when = new Date(v.created_at).toLocaleDateString(state.lang === 'hi' ? 'hi-IN' : 'en-IN', { day: 'numeric', month: 'short' });
-    return `<li class="record ${open ? 'is-referral' : ''}">
-      <div class="record-top"><b>${esc(v.patient_name || '—')}</b><time>${when}</time></div>
-      <p>${esc(summary(v))}</p>
-      ${open ? `<span class="tag red">${t('referralNeeded')}</span><button class="link-btn" data-referred="${v.id}">${t('markReferred')}</button>` : ''}
-      ${v.referral && v.referral_done ? `<span class="tag green">${t('referralDone')}</span>` : ''}
-    </li>`;
-  }).join('') : `<li class="empty">${t('noRecords')}</li>`;
-}
-
-function renderSamples() {
-  $('#samples').innerHTML = SAMPLES.map((s, i) => `<button class="sample" data-sample="${i}"><b>${esc(s.tag[state.lang])}</b>“${esc(s.text)}”</button>`).join('');
-}
-
-const FIELDS = [
-  ['patient_name', { hi: 'नाम', en: 'Name' }],
-  ['visit_type', { hi: 'विज़िट', en: 'Visit' }],
-  ['pregnancy_month', { hi: 'गर्भ का महीना', en: 'Pregnancy month' }],
-  ['child_age_months', { hi: 'उम्र (महीने)', en: 'Age (months)' }],
-  ['bp', { hi: 'बीपी', en: 'BP' }],
-  ['weight_kg', { hi: 'वज़न', en: 'Weight' }],
-  ['symptoms', { hi: 'लक्षण', en: 'Symptoms' }],
-  ['vaccine_given', { hi: 'टीका', en: 'Vaccine' }],
-];
-
-function fieldValue(r, key) {
-  const L = state.lang;
-  switch (key) {
-    case 'visit_type': return r.visit_type ? VISIT_TYPES[r.visit_type][L] : null;
-    case 'bp': return r.bp_systolic ? `${r.bp_systolic}/${r.bp_diastolic}` : null;
-    case 'weight_kg': return r.weight_kg ? `${r.weight_kg} kg` : null;
-    case 'symptoms': return r.symptoms?.length ? r.symptoms.map((s) => symptomLabel(s, L)).join(', ') : null;
-    case 'vaccine_given': return r.vaccine_given ? vaccineLabel(r.vaccine_given, L) : null;
-    default: return r[key] ?? null;
-  }
-}
-
-function renderReview(record, changed = []) {
-  const hide = (key) => (key === 'pregnancy_month' && record.visit_type && record.visit_type !== 'pregnancy')
-    || (key === 'child_age_months' && record.visit_type === 'pregnancy');
-  const highBp = record.bp_systolic >= 140 || record.bp_diastolic >= 90;
-  $('#reviewCard').innerHTML = `<dl>${FIELDS.filter(([k]) => !hide(k)).map(([k, label]) => {
-    const val = fieldValue(record, k);
-    const cls = [val == null ? 'is-empty' : '', changed.includes(k) ? 'is-changed' : '', k === 'bp' && highBp ? 'is-alert' : ''].join(' ');
-    return `<div class="field ${cls}"><dt>${label[state.lang]}</dt><dd>${val == null ? '—' : esc(String(val))}</dd></div>`;
-  }).join('')}</dl>`;
-}
-
-/* ---------------- Under-the-hood panel ---------------- */
 
 function setLoop(step) {
   const order = ['listen', 'understand', 'readback', 'confirm', 'check'];
   const idx = order.indexOf(step);
-  $$('#loop li').forEach((li, i) => {
-    li.classList.toggle('is-active', i === idx);
-    li.classList.toggle('is-done', idx > -1 && i < idx);
+  $$('#loop span').forEach((el, i) => {
+    el.classList.toggle('is-active', i === idx);
+    el.classList.toggle('is-done', idx > -1 && i < idx);
   });
 }
 
@@ -192,91 +84,208 @@ function showHood({ transcript, record, ms, engine, rules }) {
       .replace(/: (null|\[\])/g, ': <span class="n">$1</span>')
       .replace(/: ("[^"]*"|\d+(?:\.\d+)?|true|false)/g, ': <span class="v">$1</span>');
   }
-  if (engine) $('#hoodMs').textContent = `· ${engine === 'claude' ? 'Claude' : 'on-device rules'}${ms != null ? ` · ${ms} ms` : ''}`;
-  if (rules) $('#hoodRules').textContent = rules.length ? rules.map((r) => `${r.id} (${r.level})`).join(', ') : 'None. No referral needed.';
+  if (engine) $('#hoodMs').textContent = `· ${engine === 'claude' ? 'LLM' : 'on-device rules'}${ms != null ? ` · ${ms} ms` : ''}`;
+  if (rules) $('#hoodRules').textContent = rules.length ? rules.map((r) => `${r.en} (${r.level})`).join(', ') : 'No danger signs. No referral needed.';
 }
 
-/* ---------------- Sheet + speech helpers ---------------- */
+/* ---------------- Rendering ---------------- */
+
+function renderAll() {
+  renderToday();
+  renderRecords();
+}
+
+function renderToday() {
+  const plan = todayPlan(state.visits);
+  const icons = { referral: 'flag', checkup: 'heart', vaccine: 'syringe' };
+  $('#planList').innerHTML = plan.length
+    ? plan.map((i) => `<li class="plan-item ${i.kind}"><div class="plan-ic">${icon(icons[i.kind])}</div><div><b>${esc(i.name)}</b><span>${esc(i.hi)}</span><em>${esc(i.en)}</em></div></li>`).join('')
+    : '<li class="empty">आज कोई घर बाकी नहीं · No homes due today</li>';
+  const month = new Date().getMonth();
+  $('#statVisits').textContent = state.visits.filter((v) => new Date(v.created_at).getMonth() === month).length;
+  $('#statReferrals').textContent = state.visits.filter((v) => v.referral && !v.referral_done).length;
+  $('#statDue').textContent = new Set(plan.map((i) => i.name)).size;
+}
+
+function summary(v) {
+  const bits = [];
+  if (v.visit_type) {
+    const age = v.pregnancy_month ? ` · ${v.pregnancy_month} महीने` : v.child_age_months ? ` · ${v.child_age_months} महीने` : '';
+    bits.push(VISIT_TYPES[v.visit_type].hi + age);
+  }
+  if (v.bp_systolic) bits.push(`BP ${v.bp_systolic}/${v.bp_diastolic}`);
+  if (v.weight_kg) bits.push(`${v.weight_kg} kg`);
+  if (v.symptoms?.length) bits.push(v.symptoms.map((s) => symptomLabel(s)).join(', '));
+  if (v.vaccine_given) bits.push(vaccineLabel(v.vaccine_given));
+  return bits.join(' · ');
+}
+
+function renderRecords() {
+  const q = state.query.trim().toLowerCase();
+  const list = [...state.visits]
+    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+    .filter((v) => (state.filter === 'referral' ? v.referral && !v.referral_done : true))
+    .filter((v) => (q ? (v.patient_name || '').toLowerCase().includes(q) : true));
+  $('#recordList').innerHTML = list.length ? list.map((v) => {
+    const open = v.referral && !v.referral_done;
+    const when = new Date(v.created_at).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+    return `<li class="record ${open ? 'is-referral' : ''}">
+      <div class="record-top"><b>${esc(v.patient_name || '—')}</b><time>${when}</time></div>
+      <p>${esc(summary(v))}</p>
+      ${open ? `<div class="rec-actions"><span class="tag-pill red">${icon('flag')}रेफ़रल ज़रूरी · Needs referral</span><button class="link-btn" data-referred="${v.id}">रेफ़र कर दिया · Mark referred</button></div>` : ''}
+      ${v.referral && v.referral_done ? `<div class="rec-actions"><span class="tag-pill green">${icon('check')}रेफ़र हो गया · Referred</span></div>` : ''}
+    </li>`;
+  }).join('') : '<li class="empty">कोई रिकॉर्ड नहीं मिला · No records found</li>';
+}
+
+function renderSamples() {
+  $('#samples').innerHTML = SAMPLES.map((s, i) => `<button class="sample" data-sample="${i}">
+      <span class="play">${icon('chevron')}</span>
+      <span><span class="tag">${esc(s.tag)}</span><br>“${esc(s.text)}”</span>
+    </button>`).join('');
+}
+
+const CHECKS = [
+  ['name', 'user', 'नाम · Name', (r) => r.patient_name],
+  ['type', 'calendar', 'महीना / उम्र · Month', (r) => r.pregnancy_month || r.child_age_months != null || r.visit_type],
+  ['bp', 'pulse', 'बीपी · BP', (r) => r.bp_systolic],
+  ['sym', 'thermo', 'लक्षण · Symptoms', (r) => r.symptoms?.length],
+  ['vac', 'syringe', 'टीका · Vaccine', (r) => r.vaccine_given],
+];
+
+function renderChecklist(text = '') {
+  const r = text ? parseVisit(text) : {};
+  $('#checklist').innerHTML = CHECKS.map(([k, ic, label, has]) => `<span class="chk ${has(r) ? 'on' : ''}" data-k="${k}">${icon(has(r) ? 'check' : ic)}${label}</span>`).join('');
+}
+
+const FIELDS = [
+  ['patient_name', 'user', 'नाम', 'Name'],
+  ['visit_type', 'heart', 'विज़िट', 'Visit'],
+  ['pregnancy_month', 'calendar', 'गर्भ का महीना', 'Pregnancy month'],
+  ['child_age_months', 'calendar', 'उम्र (महीने)', 'Age (months)'],
+  ['bp', 'pulse', 'बीपी', 'Blood pressure'],
+  ['weight_kg', 'scale', 'वज़न', 'Weight'],
+  ['symptoms', 'thermo', 'लक्षण', 'Symptoms'],
+  ['vaccine_given', 'syringe', 'टीका', 'Vaccine'],
+];
+
+function fieldValue(r, key) {
+  switch (key) {
+    case 'visit_type': return r.visit_type ? `${VISIT_TYPES[r.visit_type].hi} · ${VISIT_TYPES[r.visit_type].en}` : null;
+    case 'bp': return r.bp_systolic ? `${r.bp_systolic}/${r.bp_diastolic}` : null;
+    case 'weight_kg': return r.weight_kg ? `${r.weight_kg} kg` : null;
+    case 'symptoms': return r.symptoms?.length ? r.symptoms.map((s) => symptomLabel(s)).join(', ') : null;
+    case 'vaccine_given': return r.vaccine_given ? vaccineLabel(r.vaccine_given) : null;
+    default: return r[key] ?? null;
+  }
+}
+
+function renderReview(record, changed = []) {
+  const hide = (key) => (key === 'pregnancy_month' && record.visit_type && record.visit_type !== 'pregnancy')
+    || (key === 'child_age_months' && record.visit_type === 'pregnancy');
+  const highBp = record.bp_systolic >= 140 || record.bp_diastolic >= 90;
+  $('#reviewCard').innerHTML = FIELDS.filter(([k]) => !hide(k)).map(([k, ic, hi, en]) => {
+    const val = fieldValue(record, k);
+    const cls = [val == null ? 'is-empty' : '', changed.includes(k) || (k === 'bp' && changed.includes('bp')) ? 'is-changed' : '', k === 'bp' && highBp ? 'is-alert' : ''].join(' ');
+    return `<div class="field ${cls}">${icon(ic)}<dt>${hi}<em>${en}</em></dt><dd>${val == null ? '—' : esc(String(val))}</dd></div>`;
+  }).join('');
+}
+
+/* ---------------- Sheet + input plumbing ---------------- */
 
 function openSheet(phase) {
   $('#sheet').hidden = false;
   ['listen', 'review', 'result'].forEach((p) => { $(`#phase-${p}`).hidden = p !== phase; });
   $('#typeForm').hidden = phase === 'result';
+  $('.sheet-body').scrollTop = 0;
 }
 
 function closeSheet() {
   state.flow++;
-  queuedInput = null;
+  queued = null;
   resolveManual({ text: '', source: 'none', error: 'aborted' });
-  voice.stopListening();
-  voice.cancelSpeech();
+  voice.cancel();
+  voice.stopSpeaking();
   $('#sheet').hidden = true;
   setLoop(null);
 }
 
-function toast(msg) {
-  const el = $('#toast');
-  el.textContent = msg;
-  el.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { el.hidden = true; }, 2600);
+// Buttons and typed text go to whichever wait is active: the mic or a manual wait.
+let manual = null;
+let queued = null;
+function resolveManual(v) { if (!manual) return false; const r = manual; manual = null; r(v); return true; }
+const waitManual = () => new Promise((resolve) => { manual = resolve; });
+function deliver(text) {
+  if (voice.submitTyped(text)) return;
+  if (resolveManual({ text, source: 'typed' })) return;
+  queued = text;
 }
 
 async function say(text, flow) {
   if (flow !== state.flow) return;
-  $('#askLine').textContent = text;
-  await voice.speak(text, ttsLang());
+  setStatus('speaking');
+  await voice.speak(text, 'hi-IN');
 }
 
-// Buttons and typed text resolve whichever wait is active: the mic or a manual wait.
-// A tap that lands while the app is still speaking is queued for the next listen.
-let pendingManual = null;
-let queuedInput = null;
-function resolveManual(value) {
-  if (!pendingManual) return false;
-  const r = pendingManual;
-  pendingManual = null;
-  r(value);
-  return true;
-}
-function manualInput(text) {
-  if (resolveManual({ text, confidence: 1, source: 'typed' })) return;
-  if (!voice.submitTyped(text)) queuedInput = text;
-}
-const waitManual = () => new Promise((resolve) => { pendingManual = resolve; });
-
-/** Listen once, showing the live transcript. Falls back to buttons/typing. */
-async function hear(flow, { retries = 1 } = {}) {
-  if (queuedInput) { const text = queuedInput; queuedInput = null; return { text, source: 'typed' }; }
-  let useMic = voice.canListen;
-  $('#liveTranscript').textContent = '';
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    const res = useMic
-      ? await voice.listen({ onInterim: (fin, int) => { $('#liveTranscript').innerHTML = `${esc(fin)}<span class="interim">${esc(int)}</span>`; } })
-      : await waitManual();
+/**
+ * Get one answer: by voice when possible, otherwise by buttons/typing.
+ * Never dead-ends: on silence or a blocked mic it waits for the user.
+ */
+async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = true, label } = {}) {
+  if (queued) {
+    const text = queued;
+    queued = null;
+    if (text !== '__retry__') return { text, source: 'typed' };
+  }
+  let retried = false;
+  for (;;) {
+    if (state.micBlocked || !voice.canListen) {
+      setStatus('waiting', 'नीचे लिखें या बटन दबाएँ · Type below or use the buttons');
+      $('#btnDone').hidden = true;
+      const m = await waitManual();
+      return flow === state.flow && m.text ? m : null;
+    }
+    setStatus('listening', label);
+    $('#btnDone').hidden = $('#phase-listen').hidden;
+    $('#btnDone').innerHTML = `${icon('check')}बोल दिया · Done`;
+    state.listening = true;
+    const r = await voice.listen({
+      silenceMs, maxMs,
+      onInterim: (fin, int) => {
+        $('#liveTranscript').innerHTML = `${esc(fin)} <span class="interim">${esc(int)}</span>`;
+        if (!$('#phase-listen').hidden) renderChecklist(`${fin} ${int}`);
+        else $('#statusText').textContent = `“${`${fin} ${int}`.trim()}”`;
+      },
+    });
+    state.listening = false;
     if (flow !== state.flow) return null;
-    if (res.text) return res;
-    if (res.error === 'aborted') return null;
-    if (['not-allowed', 'service-not-allowed', 'start-failed', 'audio-capture'].includes(res.error)) {
-      toast(t('noMic'));
-      useMic = false;
-      attempt--;
+    if (r.text) return r;
+    if (r.error === 'aborted') return null;
+    if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(r.error)) {
+      state.micBlocked = true;
+      showBanner('<b>माइक बंद है · Microphone blocked.</b> Address bar में ताले (lock) पर क्लिक करके Microphone को Allow करें, फिर पेज रीलोड करें। Until then you can type.');
       continue;
     }
-    if (attempt < retries) await say(t('notClear'), flow);
+    if (r.error === 'network') {
+      state.micBlocked = true;
+      showBanner('<b>इंटरनेट चाहिए · Speech needs internet.</b> Chrome speech recognition works online. You can type meanwhile.');
+      continue;
+    }
+    if (retryOnSilence && !retried) {
+      retried = true;
+      await say('कुछ सुनाई नहीं दिया, कृपया दोबारा बोलें।', flow);
+      continue;
+    }
+    setStatus('waiting', 'कुछ सुनाई नहीं दिया · Nothing heard');
+    if (!$('#phase-listen').hidden) {
+      $('#btnDone').hidden = false;
+      $('#btnDone').innerHTML = `${icon('mic')}फिर से सुनें · Listen again`;
+    }
+    const m = await waitManual();
+    if (flow !== state.flow) return null;
+    if (m.text === '__retry__') { retried = true; continue; }
+    return m.text ? m : null;
   }
-  const res = await waitManual();
-  return flow === state.flow && res.text ? res : null;
-}
-
-async function typewriter(text, flow) {
-  const el = $('#liveTranscript');
-  for (let i = 0; i <= text.length; i += 2) {
-    if (flow !== state.flow) return;
-    el.textContent = text.slice(0, i);
-    await new Promise((r) => setTimeout(r, 22));
-  }
-  el.textContent = text;
 }
 
 async function understand(text) {
@@ -286,44 +295,62 @@ async function understand(text) {
     if (!res.ok) throw new Error(String(res.status));
     return await res.json();
   } catch {
-    return { record: parseVisit(text), engine: 'rules', ms: Math.round(performance.now() - started), offline: true };
+    return { record: parseVisit(text), engine: 'rules', ms: Math.round(performance.now() - started) };
   }
+}
+
+async function typewriter(text, flow) {
+  const el = $('#liveTranscript');
+  for (let i = 0; i <= text.length; i += 2) {
+    if (flow !== state.flow) return;
+    el.textContent = text.slice(0, i);
+    renderChecklist(text.slice(0, i));
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  el.textContent = text;
+  renderChecklist(text);
 }
 
 /* ---------------- The voice loop ---------------- */
 
-async function visitFlow(sampleText = null) {
+async function visitFlow({ sample = null, prompt = null } = {}) {
   const flow = ++state.flow;
-  voice.cancelSpeech();
+  queued = null;
+  voice.stopSpeaking();
   openSheet('listen');
   setLoop('listen');
-  $('#listenTitle').textContent = t('listening');
-  $('#orb').className = 'orb';
-  $('#listenHint').textContent = voice.canListen ? t('listenHint') : t('noMic');
-  $('#askLine').textContent = '';
+
+  const ex = prompt || EXAMPLES[state.example++ % EXAMPLES.length];
+  $('#sayText').innerHTML = `${esc(ex.hi)}${ex.roman ? `<br><span class="faint" style="font-size:14px;font-weight:500">${esc(ex.roman)}</span>` : ''}`;
+  $('#listenTitle').innerHTML = prompt ? 'पूछिए <span>Ask now</span>' : 'बोलिए <span>Speak now: read the sentence below, or your own visit</span>';
+  $('#liveTranscript').innerHTML = '<span class="faint">…</span>';
+  renderChecklist('');
+  $('#sayCard').hidden = false;
+  $('#checklist').hidden = Boolean(prompt);
 
   let heard;
-  if (sampleText) {
-    await typewriter(sampleText, flow);
-    heard = { text: sampleText, source: 'typed' };
+  if (sample) {
+    setStatus('listening', 'सैंपल · Sample visit');
+    await typewriter(sample, flow);
+    heard = { text: sample, source: 'typed' };
   } else {
-    heard = await hear(flow, { retries: 1 });
+    heard = await hear(flow);
   }
   if (!heard || flow !== state.flow) return;
+  $('#btnDone').hidden = true;
 
   // Commands work from the main mic too ("aaj kiske ghar jaana hai?").
   const intent = classifyIntent(heard.text);
   if (intent && intent.type !== 'confirm') return handleCommand(intent);
 
   setLoop('understand');
-  $('#listenTitle').textContent = t('thinking');
-  $('#orb').className = 'orb is-thinking';
+  setStatus('thinking');
   showHood({ transcript: heard.text });
   const { record: parsed, engine, ms } = await understand(heard.text);
   if (flow !== state.flow) return;
   let record = { ...parsed, symptoms: parsed.symptoms || [] };
   showHood({ record, engine, ms });
-  $('#hoodRules').textContent = 'Runs after she confirms';
+  $('#hoodRules').textContent = 'Run after she confirms.';
 
   openSheet('review');
   renderReview(record);
@@ -331,9 +358,9 @@ async function visitFlow(sampleText = null) {
   // Ask only for what is missing.
   for (const field of missingRequired(record)) {
     setLoop('readback');
-    await say(field === 'patient_name' ? t('askName') : t('askType'), flow);
+    await say(field === 'patient_name' ? 'मरीज़ का नाम क्या है?' : 'यह गर्भवती महिला है, नवजात है, या बच्चा?', flow);
     setLoop('confirm');
-    const ans = await hear(flow, { retries: 1 });
+    const ans = await hear(flow, { silenceMs: 1800, maxMs: 15000, label: field === 'patient_name' ? 'नाम बोलें · Say the name' : 'बताएँ · Say pregnant / newborn / child' });
     if (!ans) return;
     if (field === 'patient_name') record.patient_name = extractName(`naam ${ans.text}`) || ans.text.trim();
     else Object.assign(record, extractAges(ans.text));
@@ -344,43 +371,47 @@ async function visitFlow(sampleText = null) {
   // Question values that are not realistic.
   for (const f of implausibleFields(record)) {
     const isBp = f.startsWith('bp');
-    const label = isBp ? 'BP' : f === 'weight_kg' ? (state.lang === 'hi' ? 'वज़न' : 'weight') : (state.lang === 'hi' ? 'महीना' : 'month');
     const val = isBp ? `${record.bp_systolic}/${record.bp_diastolic}` : record[f];
     renderReview(record, [isBp ? 'bp' : f]);
-    await say(t('checkQuestion')(label, val), flow);
-    const ans = await hear(flow, { retries: 0 });
+    await say(`${isBp ? 'बीपी' : f === 'weight_kg' ? 'वज़न' : 'महीना'} ${val} बताया, क्या यह सही है?`, flow);
+    const ans = await hear(flow, { silenceMs: 1500, maxMs: 10000, retryOnSilence: false, label: 'हाँ या सही नंबर बोलें · Say haan or the right number' });
     if (!ans) return;
-    if (classifyIntent(ans.text)?.type !== 'confirm' && ans.text !== '__confirm__') record = applyCorrection(record, ans.text).record;
-    if (isBp) break; // one question covers both BP numbers
+    if (ans.text !== '__confirm__' && classifyIntent(ans.text)?.type !== 'confirm') record = applyCorrection(record, ans.text).record;
+    if (isBp) break;
   }
 
   // Read back and confirm, as many rounds as needed.
   let changed = [];
   let speakFirst = true;
-  for (let round = 0; round < 8; round++) {
+  for (let round = 0; round < 10; round++) {
     renderReview(record, changed);
     showHood({ record });
     if (speakFirst) {
       setLoop('readback');
-      await say(round === 0 ? readBack(record, state.lang) : `${t('changedTo')} ${readBack(record, state.lang)}`, flow);
+      await say(round === 0 ? readBack(record) : `ठीक है, बदल दिया। ${readBack(record)}`, flow);
     }
     speakFirst = true;
     setLoop('confirm');
-    const ans = await hear(flow, { retries: 0 });
+    const ans = await hear(flow, { silenceMs: 1600, maxMs: 12000, retryOnSilence: false, label: 'बोलें “हाँ” या सुधार · Say “haan” or a correction' });
     if (!ans) return;
     const cmd = classifyIntent(ans.text);
     if (ans.text === '__confirm__' || cmd?.type === 'confirm') return save(record, flow);
     if (ans.text === '__redo__' || cmd?.type === 'redo') return visitFlow();
     if (cmd?.type === 'cancel') return closeSheet();
     if (ans.text === '__correct__') {
-      await say(t('askFix'), flow);
+      await say('बोलिए, क्या बदलना है?', flow);
       speakFirst = false;
       changed = [];
       continue;
     }
-    const fix = applyCorrection(record, ans.text);
     showHood({ transcript: ans.text });
-    if (!fix.changed.length) { await say(t('notUnderstood'), flow); speakFirst = false; changed = []; continue; }
+    const fix = applyCorrection(record, ans.text);
+    if (!fix.changed.length) {
+      await say('समझ नहीं आया। सही है तो “हाँ” बोलें, या जो गलत है वह बोलें।', flow);
+      speakFirst = false;
+      changed = [];
+      continue;
+    }
     record = fix.record;
     changed = fix.changed;
   }
@@ -389,28 +420,33 @@ async function visitFlow(sampleText = null) {
 async function save(record, flow) {
   setLoop('check');
   const hits = checkDangerSigns(record);
-  const toSave = { ...record, referral: hits.length > 0, referral_done: false };
-  state.visits = store.addVisit(state.visits, toSave);
+  state.visits = store.addVisit(state.visits, { ...record, referral: hits.length > 0, referral_done: false });
   showHood({ rules: hits });
   renderAll();
 
   openSheet('result');
-  const msg = referralMessage(hits, state.lang);
+  const msg = referralMessage(hits, 'hi');
+  const msgEn = referralMessage(hits, 'en');
   const urgent = hits.some((h) => h.level === 'urgent');
-  const instruction = msg ? msg.split(/[।.]\s*/).slice(1).join(' ').trim() : '';
+  const instruction = (m) => (m ? m.split(/[।.]\s*/).slice(1).join(' ').trim() : '');
   $('#resultBox').innerHTML = `
-    <div class="result ok"><div class="big" aria-hidden="true">✓</div><h3>${t('savedTitle')}</h3><p>${esc(record.patient_name || '')}</p></div>
+    <div class="result"><div class="big">${icon('check')}</div><h3>विज़िट सेव हो गई</h3><p>Visit saved · ${esc(record.patient_name || '')}</p></div>
     ${hits.length
-      ? `<div class="alert ${urgent ? 'urgent' : ''}" role="alert"><h3>🚩 ${t('dangerTitle')}</h3><ul>${hits.map((h) => `<li>${esc(h[state.lang])}</li>`).join('')}</ul><p>${esc(instruction)}</p></div>`
-      : `<p class="hint">${t('noDanger')}</p>`}`;
-  await say(hits.length ? `${t('saved')} ${msg}` : `${t('saved')} ${t('noDanger')}`, flow);
+      ? `<div class="alert ${urgent ? 'urgent' : ''}" role="alert"><h3>${icon('alert')}खतरे का संकेत · Danger sign</h3>
+          <ul>${hits.map((h) => `<li>${esc(h.hi)} · ${esc(h.en)}</li>`).join('')}</ul>
+          <p><b>${esc(instruction(msg))}</b><br>${esc(instruction(msgEn))}</p></div>`
+      : `<p class="ok-note">${icon('check')}कोई खतरे का संकेत नहीं · No danger signs</p>`}`;
+  setStatus('done');
+  await say(hits.length ? `सेव हो गया। ${msg}` : 'सेव हो गया। कोई खतरे का संकेत नहीं मिला।', flow);
+  if (flow === state.flow) setStatus('done');
 }
 
 async function handleCommand(intent) {
   closeSheet();
   if (intent.type === 'today') {
     switchScreen('today');
-    await voice.speak(planSentence(todayPlan(state.visits), state.lang), ttsLang());
+    toast('आज का प्लान सुना रही हूँ · Reading today\'s plan');
+    await voice.speak(planSentence(todayPlan(state.visits)), 'hi-IN');
   } else if (intent.type === 'search') {
     switchScreen('records');
     state.query = intent.query;
@@ -422,7 +458,7 @@ async function handleCommand(intent) {
   }
 }
 
-/* ---------------- Wiring ---------------- */
+/* ---------------- Navigation + misc ---------------- */
 
 function switchScreen(name) {
   $$('.screen').forEach((s) => s.classList.toggle('is-active', s.id === `screen-${name}`));
@@ -443,43 +479,56 @@ function exportCsv() {
   const a = Object.assign(document.createElement('a'), { href: url, download: `asha-saathi-visits-${new Date().toISOString().slice(0, 10)}.csv` });
   a.click();
   URL.revokeObjectURL(url);
-  toast(t('exported'));
+  toast('CSV डाउनलोड हो गई · CSV downloaded');
+}
+
+function showGuide(show) {
+  $('#guideOverlay').hidden = !show;
+  if (!show) { try { localStorage.setItem('asha-saathi:guided', '1'); } catch { /* ignore */ } }
 }
 
 function wire() {
-  $('#micFab').addEventListener('click', () => visitFlow());
+  const startVisit = () => visitFlow();
+  $('#micFab').addEventListener('click', startVisit);
+  $('#heroMic').addEventListener('click', startVisit);
+  $('#askPlan').addEventListener('click', () => visitFlow({ prompt: { hi: 'आज किसके घर जाना है?', roman: 'Aaj kiske ghar jaana hai?' } }));
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (!$('#guideOverlay').hidden) showGuide(false); else if (!$('#sheet').hidden) closeSheet(); }
+  });
 
+  $('#btnDone').addEventListener('click', () => {
+    if (state.listening) voice.finishListening();
+    else deliver('__retry__');
+  });
   $('#typeForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = $('#typeInput').value.trim();
     if (!v) return;
     $('#typeInput').value = '';
     $('#liveTranscript').textContent = v;
-    voice.cancelSpeech();
-    manualInput(v);
+    voice.stopSpeaking();
+    deliver(v);
   });
-
-  $('#btnConfirm').addEventListener('click', () => { voice.cancelSpeech(); manualInput('__confirm__'); });
-  $('#btnRedo').addEventListener('click', () => { voice.cancelSpeech(); manualInput('__redo__'); });
-  $('#btnCorrect').addEventListener('click', () => { voice.cancelSpeech(); manualInput('__correct__'); });
+  $('#btnConfirm').addEventListener('click', () => { voice.stopSpeaking(); deliver('__confirm__'); });
+  $('#btnRedo').addEventListener('click', () => { voice.stopSpeaking(); deliver('__redo__'); });
+  $('#btnCorrect').addEventListener('click', () => { voice.stopSpeaking(); deliver('__correct__'); });
   $('#btnNext').addEventListener('click', () => visitFlow());
-  $('#btnDone').addEventListener('click', closeSheet);
+  $('#btnDoneAll').addEventListener('click', closeSheet);
 
   $('#samples').addEventListener('click', (e) => {
     const b = e.target.closest('[data-sample]');
-    if (b) visitFlow(SAMPLES[Number(b.dataset.sample)].text);
+    if (b) visitFlow({ sample: SAMPLES[Number(b.dataset.sample)].text });
   });
 
   $$('.tab').forEach((b) => b.addEventListener('click', () => switchScreen(b.dataset.screen)));
   $$('.filter').forEach((b) => b.addEventListener('click', () => setFilter(b.dataset.filter)));
   $('#searchInput').addEventListener('input', (e) => { state.query = e.target.value; renderRecords(); });
   $('#searchMic').addEventListener('click', async () => {
-    if (!voice.canListen) return toast(t('noMic'));
-    toast(t('listening'));
-    const res = await voice.listen({});
+    if (!voice.canListen || state.micBlocked) return toast('माइक उपलब्ध नहीं · Mic not available, please type');
+    toast('नाम बोलें · Say a name');
+    const res = await voice.listen({ silenceMs: 1400, maxMs: 8000 });
     if (res.text) {
       const intent = classifyIntent(res.text);
       const q = intent?.type === 'search' ? intent.query : res.text.replace(/[।.]$/, '');
@@ -493,19 +542,31 @@ function wire() {
     if (id) { state.visits = store.updateVisit(state.visits, id, { referral_done: true }); renderAll(); }
   });
   $('#exportCsv').addEventListener('click', exportCsv);
-  $('#speakPlan').addEventListener('click', () => voice.speak(planSentence(todayPlan(state.visits), state.lang), ttsLang()));
-  $('#langToggle').addEventListener('click', () => { state.lang = state.lang === 'hi' ? 'en' : 'hi'; applyI18n(); });
-  $('#resetDemo').addEventListener('click', () => { state.visits = store.resetDemo(); renderAll(); toast(t('reset')); });
+  $('#speakPlan').addEventListener('click', () => voice.speak(planSentence(todayPlan(state.visits)), 'hi-IN'));
+  $('#resetDemo').addEventListener('click', () => { state.visits = store.resetDemo(); renderAll(); toast('सैंपल डेटा फिर से लोड · Sample data reset'); });
+  $('#helpBtn').addEventListener('click', () => showGuide(true));
+  $('#guideStart').addEventListener('click', () => showGuide(false));
 }
 
 async function init() {
   wire();
-  applyI18n();
+  $('#today').textContent = new Date().toLocaleDateString('hi-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+  renderAll();
+  renderSamples();
+  if (!voice.canListen) {
+    showBanner('<b>आवाज़ के लिए Chrome या Edge खोलें · Voice needs Chrome or Edge.</b> You can still type or try a sample visit.');
+  }
+  let guided = false;
+  try { guided = localStorage.getItem('asha-saathi:guided') === '1'; } catch { /* ignore */ }
+  showGuide(!guided);
   try {
     const h = await (await fetch('/api/health')).json();
-    state.engine = h.engine;
-  } catch { state.engine = 'rules'; }
-  $('#engineBadge').textContent = state.engine === 'claude' ? 'Parser: Claude, rules fallback' : 'Parser: on-device rules (no key)';
+    $('#engineBadge').textContent = h.engine === 'claude' ? 'Parser: LLM + rules fallback' : 'Parser: on-device rules';
+  } catch {
+    $('#engineBadge').textContent = 'Parser: on-device rules';
+  }
+  const v = await voice.voiceName('hi-IN');
+  if (v) $('#engineBadge').textContent += ` · Voice: ${v}`;
 }
 
 init();
