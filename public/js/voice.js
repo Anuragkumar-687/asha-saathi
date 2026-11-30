@@ -31,10 +31,12 @@ function teardown() {
 /**
  * Listen until she stops talking.
  * Resolves { text, source: 'voice' | 'typed' | 'none', error? }.
- *  - silenceMs: how long a pause ends the turn once something was heard
+ *  - silenceMs: how long a pause ends the turn while words are still arriving
+ *  - finalSilenceMs: shorter pause once Chrome has marked everything heard as final,
+ *    so a short answer ("सात", "हाँ") moves on quickly instead of waiting out silenceMs
  *  - maxMs: hard limit for the whole turn
  */
-export function listen({ lang = 'hi-IN', onInterim = () => {}, onState = () => {}, silenceMs = 2200, maxMs = 30000 } = {}) {
+export function listen({ lang = 'hi-IN', onInterim = () => {}, onState = () => {}, silenceMs = 2200, finalSilenceMs = Math.min(silenceMs, 900), maxMs = 30000 } = {}) {
   cancel();
   return new Promise((resolve) => {
     let finalText = '';
@@ -58,9 +60,9 @@ export function listen({ lang = 'hi-IN', onInterim = () => {}, onState = () => {
       teardown();
       settle(text ? { text, source: 'voice' } : { text: '', source: 'none', error: 'no-speech' });
     };
-    const armSilence = () => {
+    const armSilence = (allFinal) => {
       clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(finish, silenceMs);
+      silenceTimer = setTimeout(finish, allFinal ? finalSilenceMs : silenceMs);
     };
     pending.finish = finish;
 
@@ -73,7 +75,7 @@ export function listen({ lang = 'hi-IN', onInterim = () => {}, onState = () => {
         else interimText += ` ${r[0].transcript}`;
       }
       onInterim(finalText.trim(), interimText.trim());
-      armSilence();
+      armSilence(!interimText.trim() && Boolean(finalText.trim()));
     };
     recognition.onerror = (e) => {
       if (e.error === 'no-speech') return; // keep waiting until maxMs
@@ -169,7 +171,7 @@ export async function speak(text, lang = 'hi-IN') {
       const u = new SpeechSynthesisUtterance(part);
       u.lang = lang;
       if (voice) u.voice = voice;
-      u.rate = voice?.localService ? 0.9 : 1;
+      u.rate = voice?.localService ? 0.9 : 1.08;
       let safety;
       const done = () => { clearTimeout(safety); resolve(); };
       safety = setTimeout(done, 1200 + part.length * 110);
@@ -179,10 +181,56 @@ export async function speak(text, lang = 'hi-IN') {
     });
   }
   // A short gap so the mic does not catch the tail of our own voice.
-  await new Promise((r) => setTimeout(r, 250));
+  await new Promise((r) => setTimeout(r, 180));
 }
 
 export function stopSpeaking() {
   speakToken++;
   if (canSpeak) window.speechSynthesis.cancel();
+}
+
+/* ---------------- Mic level (for the listening orb) ---------------- */
+
+let meter = null;
+
+/**
+ * Report the microphone loudness (0..1) about 30 times a second.
+ * Purely visual; if the browser refuses a second mic stream, nothing happens.
+ */
+export async function startLevel(onLevel) {
+  if (meter || !navigator.mediaDevices?.getUserMedia) return;
+  meter = { stopped: false };
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    if (meter?.stopped || !meter) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Uint8Array(analyser.fftSize);
+    let smooth = 0;
+    const tick = () => {
+      if (!meter || meter.stopped) return;
+      analyser.getByteTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += ((v - 128) / 128) ** 2;
+      const rms = Math.sqrt(sum / buf.length);
+      smooth = smooth * 0.7 + Math.min(1, rms * 6) * 0.3;
+      onLevel(smooth);
+      meter.raf = requestAnimationFrame(tick);
+    };
+    Object.assign(meter, { stream, ctx });
+    tick();
+  } catch {
+    meter = null;
+  }
+}
+
+export function stopLevel() {
+  if (!meter) return;
+  meter.stopped = true;
+  cancelAnimationFrame(meter.raf);
+  meter.stream?.getTracks().forEach((t) => t.stop());
+  meter.ctx?.close().catch(() => {});
+  meter = null;
 }

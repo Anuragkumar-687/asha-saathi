@@ -1,7 +1,7 @@
 // ASHA Saathi app controller: the guided voice loop and the screens.
 import * as voice from './voice.js';
 import { parseVisit, applyCorrection, missingRequired, implausibleFields, extractName, extractAges, EMPTY_RECORD } from './core/parser.js';
-import { nextQuestion, applyAnswer } from './core/interview.js';
+import { nextQuestion, applyAnswer, QUESTIONS } from './core/interview.js';
 import { checkDangerSigns, referralMessage } from './core/rules.js';
 import { classifyIntent, readBack, todayPlan, planSentence } from './core/assistant.js';
 import { VISIT_TYPES, symptomLabel, vaccineLabel } from './core/lexicon.js';
@@ -46,7 +46,14 @@ function setStatus(kind, text) {
   el.className = `status ${kind}`;
   $('#statusText').textContent = text || STATUS[kind];
   $('#wave').classList.toggle('on', kind === 'listening');
+  $('#orb').className = `orb ${kind}`;
+  // Live mic level drives the orb on desktop; phones keep a CSS pulse, because a
+  // second mic stream can stop speech recognition on Android.
+  if (kind === 'listening' && USE_METER) voice.startLevel((l) => $('#orb').style.setProperty('--lvl', l.toFixed(3)));
+  else { voice.stopLevel(); $('#orb').style.setProperty('--lvl', '0'); }
 }
+
+const USE_METER = window.matchMedia?.('(pointer: fine)').matches ?? false;
 
 function toast(msg) {
   const el = $('#toast');
@@ -161,8 +168,12 @@ function renderFilled(record) {
   $('#filledBox').hidden = chips.length === 0;
 }
 
-function showQuestion(q, n, first) {
+const isBlank = (v) => v == null || (Array.isArray(v) && v.length === 0);
+
+function showQuestion(q, n, first, total = 0) {
   state.currentQ = q;
+  $('#qBar').style.width = total ? `${Math.max(6, Math.round(((n - 1) / total) * 100))}%` : '0%';
+  $('#qBar').parentElement.hidden = !total;
   $('#qStep').textContent = n ? `सवाल ${n} · Question ${n}` : 'पूछिए · Ask';
   $('#qText').textContent = q.hi;
   $('#qEn').textContent = q.en;
@@ -221,6 +232,7 @@ function closeSheet() {
   resolveManual({ text: '', source: 'none', error: 'aborted' });
   voice.cancel();
   voice.stopSpeaking();
+  voice.stopLevel();
   $('#sheet').hidden = true;
   setLoop(null);
 }
@@ -246,7 +258,7 @@ async function say(text, flow) {
  * Get one answer: by voice when possible, otherwise by buttons/typing.
  * Never dead-ends: on silence or a blocked mic it waits for the user.
  */
-async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = true, label } = {}) {
+async function hear(flow, { silenceMs = 2200, finalSilenceMs, maxMs = 30000, retryOnSilence = true, label } = {}) {
   if (flow !== state.flow) return null; // a cancelled flow must never take the next answer
   if (queued) {
     const text = queued;
@@ -268,7 +280,7 @@ async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = tr
     $('#btnDone').innerHTML = `${icon('check')}बोल दिया · Done`;
     state.listening = true;
     const r = await voice.listen({
-      silenceMs, maxMs,
+      silenceMs, maxMs, finalSilenceMs: finalSilenceMs ?? Math.min(silenceMs, 800),
       onInterim: (fin, int) => {
         $('#liveTranscript').innerHTML = `${esc(fin)} <span class="interim">${esc(int)}</span>`;
         if ($('#phase-listen').hidden) $('#statusText').textContent = `“${`${fin} ${int}`.trim()}”`;
@@ -387,10 +399,13 @@ async function visitFlow({ sample = null } = {}) {
   for (let guard = 0; guard < 20; guard++) {
     const q = nextQuestion(record, asked);
     if (!q) break;
-    showQuestion(q, asked.size + 1, first);
+    // Number = questions already settled (asked, or filled by an earlier long answer) + 1.
+    const applicable = record.visit_type ? QUESTIONS.filter((x) => x.applies(record)) : QUESTIONS.filter((x) => x.applies({ visit_type: 'pregnancy' }));
+    const settled = applicable.filter((x) => x.id !== q.id && (asked.has(x.id) || !isBlank(record[x.field]))).length;
+    showQuestion(q, settled + 1, first, applicable.length);
     setLoop('listen');
     await say(q.hi, flow);
-    const ans = await hear(flow, { silenceMs: first ? 2600 : 1800, maxMs: first ? 30000 : 15000, label: 'सुन रही हूँ, बोलिए · Listening, please answer' });
+    const ans = await hear(flow, { silenceMs: first ? 2600 : 1800, finalSilenceMs: first ? 1800 : 800, maxMs: first ? 30000 : 15000, label: 'सुन रही हूँ, बोलिए · Listening, please answer' });
     if (!ans) return;
     if (ans.text === '__replay__' || ans.text === '__retry__') continue;
     if (ans.text === '__skip__') { asked.add(q.id); continue; }
@@ -544,7 +559,7 @@ async function followupFlow(onlyId = null) {
     const q = { id: 'followup', hi: followupQuestion(item, 'hi'), en: followupQuestion(item, 'en'), hint: 'जैसे: “हाँ, पहुँच गई” या “नहीं, अभी नहीं गई”' };
     let outcome = null;
     for (let attempt = 0; attempt < 2 && !outcome; attempt++) {
-      showQuestion(q, n + 1, false);
+      showQuestion(q, n + 1, false, items.length);
       $('#qStep').textContent = `रेफ़रल फ़ॉलो-अप ${n + 1}/${items.length} · Referral follow-up`;
       await say(attempt ? 'समझ नहीं आया। “हाँ” या “नहीं” बोलें।' : q.hi, flow);
       const ans = await hear(flow, { silenceMs: 1600, maxMs: 12000, label: 'बोलें “हाँ” या “नहीं” · Say haan or nahi' });
@@ -693,6 +708,7 @@ function wire() {
     }
   });
 
+  $('#orb').addEventListener('click', () => { if (state.listening) voice.finishListening(); });
   $('#btnDone').addEventListener('click', () => {
     if (state.listening) voice.finishListening();
     else deliver('__retry__');

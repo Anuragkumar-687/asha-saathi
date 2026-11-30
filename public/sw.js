@@ -2,7 +2,7 @@
 // Network first (so updates show up at once), cached copy when offline.
 // API calls are never cached; the app falls back to its on-device parser.
 
-const CACHE = 'asha-saathi-v3';
+const CACHE = 'asha-saathi-v4';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/manifest.webmanifest',
   '/js/app.js', '/js/voice.js', '/js/store.js',

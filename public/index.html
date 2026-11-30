@@ -13,7 +13,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230E3B3C'/%3E%3Crect x='25' y='12' width='14' height='26' rx='7' fill='%23F7C9D6'/%3E%3Cpath d='M18 32a14 14 0 0 0 28 0' stroke='%23F7C9D6' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 46v7' stroke='%23F7C9D6' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -51,18 +51,23 @@
     <aside class="story" aria-label="About ASHA Saathi">
       <div class="brand">
         <span class="brand-mark"><svg class="i"><use href="#i-mic"/></svg></span>
-        <div>
-          <p class="eyebrow">India Runs on Voice · Healthcare access</p>
-          <h1>ASHA Saathi <span class="deva">आशा साथी</span></h1>
-        </div>
+        <p class="brand-name">ASHA Saathi <span>आशा साथी</span></p>
+        <span class="chip">India Runs on Voice · Healthcare</span>
       </div>
-      <p class="lede">ASHA workers record every home visit on paper. With ASHA Saathi she <strong>speaks one sentence in Hindi</strong>, the record fills itself, she confirms by voice, and danger signs are flagged for referral.</p>
+      <h1>बोलिए।<br><span class="grad">रिकॉर्ड अपने-आप बन जाएगा।</span></h1>
+      <p class="lede">India's <strong>10 lakh ASHA workers</strong> record every home visit by hand, standing in a courtyard. ASHA Saathi turns a short Hindi conversation into a complete record, reads it back, and <strong>flags danger signs for referral on the spot</strong>.</p>
 
-      <h2 class="guide-title">Try it in 3 steps</h2>
+      <div class="facts">
+        <div><b>10.4 lakh</b><span>ASHA workers, every one a daily user</span></div>
+        <div><b>11</b><span>danger-sign rules, never a diagnosis</span></div>
+        <div><b>0</b><span>forms to type, and it works offline</span></div>
+      </div>
+
+      <h2 class="guide-title">Try it now</h2>
       <ol class="guide">
-        <li><span class="num">1</span><div><b>Tap the pink mic</b><small>Allow the microphone when Chrome asks.</small></div></li>
-        <li><span class="num">2</span><div><b>Answer the questions it asks, by voice</b><small>Name, pregnancy month, BP, symptoms, vaccine, about the patient you just visited. Say “nahin” to skip one, or say the whole visit in one go.</small></div></li>
-        <li><span class="num">3</span><div><b>Listen, then say “हाँ” to save</b><small>Or correct it: “नहीं, आठ महीने”.</small></div></li>
+        <li><span class="num">1</span><div><b>Tap the pink mic</b><small>Allow the microphone in Chrome.</small></div></li>
+        <li><span class="num">2</span><div><b>Answer by voice</b><small>Name, month, BP, symptoms, vaccine. “नहीं” skips.</small></div></li>
+        <li><span class="num">3</span><div><b>Say “हाँ” to save</b><small>Or correct it: “नहीं, आठ महीने”.</small></div></li>
       </ol>
 
       <section class="hood" aria-live="polite">
@@ -99,7 +104,7 @@
         <div class="tb-brand">
           <span class="tb-mark"><svg class="i"><use href="#i-mic"/></svg></span>
           <div>
-            <p class="tb-name">आशा साथी</p>
+            <p class="tb-name">नमस्ते दीदी</p>
             <p class="tb-date" id="today"></p>
           </div>
         </div>
@@ -117,18 +122,18 @@
         <!-- TODAY -->
         <section class="screen is-active" id="screen-today">
           <button class="hero" id="heroMic">
-            <span class="hero-mic"><svg class="i"><use href="#i-mic"/></svg></span>
             <span class="hero-text">
+              <span class="hero-kicker">आवाज़ से रिकॉर्ड · Voice record</span>
               <b>नई विज़िट बोलें</b>
-              <span>Record a visit by voice</span>
+              <span>ऐप सवाल पूछेगा, आप जवाब दें<em>Tap, then answer the questions</em></span>
             </span>
-            <svg class="i hero-go"><use href="#i-chevron"/></svg>
+            <span class="hero-mic"><i></i><i></i><svg class="i"><use href="#i-mic"/></svg></span>
           </button>
 
           <div class="stats">
-            <div class="stat"><b id="statVisits">0</b><span>विज़िट इस महीने<br><em>Visits this month</em></span></div>
-            <div class="stat warn"><b id="statReferrals">0</b><span>रेफ़रल बाकी<br><em>Referrals open</em></span></div>
-            <div class="stat"><b id="statDue">0</b><span>आज के घर<br><em>Homes today</em></span></div>
+            <div class="stat"><b id="statDue">0</b><span>आज के घर<em>Homes today</em></span></div>
+            <div class="stat warn"><b id="statReferrals">0</b><span>रेफ़रल बाकी<em>Referrals open</em></span></div>
+            <div class="stat"><b id="statVisits">0</b><span>इस महीने<em>Visits this month</em></span></div>
           </div>
 
           <div class="card">
@@ -199,6 +204,7 @@
 
           <!-- LISTEN -->
           <div class="phase" id="phase-listen">
+            <div class="q-progress" aria-hidden="true"><span id="qBar"></span></div>
             <div class="q-card">
               <div class="q-top">
                 <p class="q-step" id="qStep">सवाल 1 · Question 1</p>
@@ -212,6 +218,10 @@
             <div class="live-box">
               <p class="live-label">आपने बोला · You said</p>
               <p class="live" id="liveTranscript" aria-live="polite"><span class="faint">…</span></p>
+            </div>
+            <div class="orb" id="orb" aria-hidden="true">
+              <span class="orb-ring"></span><span class="orb-ring r2"></span>
+              <span class="orb-core"><svg class="i"><use href="#i-mic"/></svg></span>
             </div>
             <div class="wave" id="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
             <div class="actions">
