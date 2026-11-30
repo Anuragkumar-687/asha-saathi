@@ -160,14 +160,24 @@ table([
     ["Read-back and voice correction", "Only the corrected field changes and is highlighted; a missing name is asked; an impossible BP or weight is questioned"],
     ["Danger-sign rules", "11 rules as data: high or very high BP, swelling with headache or blurred vision, bleeding, convulsions, fever, reduced baby movement, newborn not feeding, fast breathing"],
     ["Today's plan by voice", "Open referrals, pregnancy check-ups (monthly, fortnightly from month 8), child vaccines from the immunisation schedule"],
-    ["Records", "Voice search, referral filter, mark referred, CSV export for the supervisor"],
-    ["Engineering", "docker compose up with no .env; 21 automated tests; data stays on the device; synthetic demo patients"],
+    ["Records", "Voice search, referral filter, patient history, CSV export for the supervisor"],
+    ["Engineering", "docker compose up with no .env; 26 automated tests; installable, opens offline; data stays on the device; synthetic demo patients"],
 ], 56, H - 118, [260, 588])
+
+# 5b. Beyond one visit
+frame("Beyond one visit", "From recording a visit to following it through")
+table([
+    ["Feature", "What it does", "Why it matters"],
+    ["Referral follow-up by voice", "Every day the app asks: \"Meena Devi was referred 2 days ago. Did she reach the PHC?\" \"Haan\" closes it; \"nahi\" logs the attempt; after 3 days it tells her to inform the ANM", "Most referrals are lost after the advice is given. The loop is closed only when the family reaches care"],
+    ["Patient history", "Tap any name: all visits, a BP chart against the 140/90 lines, weight change, next check-up or vaccine date; read aloud on request", "Single visits become a running health record"],
+    ["Rising BP warning", "On save, BP is compared with her earlier visits: \"BP rising, 120/78 to 150/100\"", "Catches a worsening trend before it crosses the referral line"],
+    ["Installable, works offline", "Add to the home screen; opens and saves visits with no network (typed input, on-device parser); speech returns when online", "Villages have patchy networks; the record is never lost"],
+], 56, H - 118, [190, 380, 278])
 
 # 6. Architecture
 frame("How it is built", "Simple, offline-tolerant, swappable parts")
 bullets([
-    "<b>Front end:</b> mobile-first web app (no install), large text, one mic button, Hindi first with an English toggle. Runs in Chrome on a low-cost Android phone.",
+    "<b>Front end:</b> mobile-first installable web app (no app store), opens and saves offline, large text, one mic button, Hindi first with an English toggle. Runs in Chrome on a low-cost Android phone.",
     "<b>Voice:</b> Web Speech API for recognition (hi-IN) and synthesis. Typed input feeds the same pipeline, so the app never dead-ends.",
     "<b>Understanding:</b> POST /api/parse. With ANTHROPIC_API_KEY set, Claude extracts the record against a strict schema (never guess, never diagnose). Without a key, or on any error, a deterministic Hindi/Hinglish parser does the job. The same parser runs in the browser if the server is unreachable.",
     "<b>Safety logic:</b> referral rules, read-back sentences, intents and the day plan are plain, tested functions shared by browser and server.",
@@ -228,6 +238,18 @@ bullets([
     "<b>Sync:</b> secure sync to state reporting through the block office.",
     "<b>Field test:</b> 20 ASHAs for 2 weeks, measured against the targets on the go-to-market slide.",
 ], 56, H - 126, 850)
+
+# 11b. Path to product
+frame("Path to product", "What turns the prototype into a deployed service")
+table([
+    ["Area", "What we add", "Status"],
+    ["Trust and safety", "Danger-sign thresholds reviewed by a doctor and the state health department; PIN lock, encryption on the phone, patient consent, DPDP Act compliance", "Rules already stored as data for review"],
+    ["Government systems", "Export in the RCH / ANMOL format and ABHA ID linking, so nothing is entered twice", "CSV export works today"],
+    ["Why ASHAs keep using it", "Monthly view of completed tasks and the incentive they earn (rates configurable per state)", "Built on the same records"],
+    ["Supervisor (ANM)", "One screen with open referrals and missed vaccines for 10 to 15 ASHAs", "Follow-up log already stored per referral"],
+    ["Dialects and devices", "Indic STT for Bhojpuri and noisy rooms; IVR for basic phones", "Voice layer is one swappable module"],
+    ["Proof", "Pilot: 5 ASHAs for 2 weeks, then 200 in one block; measure time per visit and referrals closed", "Working build and demo ready"],
+], 56, H - 118, [170, 470, 208])
 
 # 12. Close
 dark_page()

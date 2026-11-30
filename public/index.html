@@ -6,6 +6,10 @@
   <title>ASHA Saathi · आशा साथी</title>
   <meta name="description" content="Voice-first home-visit records for ASHA workers. Speak one sentence in Hindi, the record fills itself, danger signs are flagged for referral.">
   <meta name="theme-color" content="#0E3B3C">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="आशा साथी">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230E3B3C'/%3E%3Crect x='25' y='12' width='14' height='26' rx='7' fill='%23F7C9D6'/%3E%3Cpath d='M18 32a14 14 0 0 0 28 0' stroke='%23F7C9D6' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cpath d='M32 46v7' stroke='%23F7C9D6' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -100,6 +104,8 @@
           </div>
         </div>
         <div class="tb-actions">
+          <span class="net-pill" id="netPill" hidden><i></i>ऑफ़लाइन · Offline</span>
+          <button class="icon-btn ghost" id="installBtn" hidden aria-label="Install the app / ऐप इंस्टॉल करें" title="ऐप इंस्टॉल करें · Install app"><svg class="i"><use href="#i-download"/></svg></button>
           <button class="icon-btn ghost" id="helpBtn" aria-label="How to use / कैसे इस्तेमाल करें"><svg class="i"><use href="#i-help"/></svg></button>
           <button class="icon-btn ghost" id="resetDemo" aria-label="Reset sample data"><svg class="i"><use href="#i-refresh"/></svg></button>
         </div>
@@ -134,6 +140,10 @@
               <button class="pill-btn" id="speakPlan"><svg class="i"><use href="#i-speaker"/></svg>सुनाओ · Play</button>
             </div>
             <ul class="plan-list" id="planList"></ul>
+            <button class="ask-row followup" id="followupBtn" hidden>
+              <svg class="i"><use href="#i-flag"/></svg>
+              <span>रेफ़रल फ़ॉलो-अप: <b>क्या पीएचसी पहुँचीं?</b><em>Follow up <b id="followupCount">0</b> open referral(s) by voice</em></span>
+            </button>
             <button class="ask-row" id="askPlan">
               <svg class="i"><use href="#i-mic"/></svg>
               <span>बोलकर पूछें <b>“आज किसके घर जाना है?”</b><em>Ask by voice</em></span>
@@ -243,6 +253,20 @@
             <input id="typeInput" autocomplete="off" placeholder="या यहाँ लिखें · or type here" aria-label="Type instead of speaking">
             <button type="submit" class="pill-btn">भेजें · Send</button>
           </form>
+        </div>
+      </div>
+
+      <!-- Patient history -->
+      <div class="sheet" id="patientSheet" hidden>
+        <div class="sheet-body">
+          <div class="sheet-top">
+            <span class="status done"><i></i><span>मरीज़ का इतिहास · Patient history</span></span>
+            <div class="tb-actions">
+              <button class="icon-btn ghost" id="patientSpeak" aria-label="Read her history aloud"><svg class="i"><use href="#i-speaker"/></svg></button>
+              <button class="icon-btn ghost" id="patientClose" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+            </div>
+          </div>
+          <div id="patientBody"></div>
         </div>
       </div>
 

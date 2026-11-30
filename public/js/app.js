@@ -5,6 +5,8 @@ import { nextQuestion, applyAnswer } from './core/interview.js';
 import { checkDangerSigns, referralMessage } from './core/rules.js';
 import { classifyIntent, readBack, todayPlan, planSentence } from './core/assistant.js';
 import { VISIT_TYPES, symptomLabel, vaccineLabel } from './core/lexicon.js';
+import { openReferrals, followupQuestion, classifyFollowup, applyFollowup, followupReply } from './core/followup.js';
+import { patientSummary, patientVisits, summarySentence } from './core/timeline.js';
 import * as store from './store.js';
 
 const $ = (s) => document.querySelector(s);
@@ -93,8 +95,17 @@ function renderToday() {
   const plan = todayPlan(state.visits);
   const icons = { referral: 'flag', checkup: 'heart', vaccine: 'syringe' };
   $('#planList').innerHTML = plan.length
-    ? plan.map((i) => `<li class="plan-item ${i.kind}"><div class="plan-ic">${icon(icons[i.kind])}</div><div><b>${esc(i.name)}</b><span>${esc(i.hi)}</span><em>${esc(i.en)}</em></div></li>`).join('')
+    ? plan.map((i) => `<li class="plan-item ${i.kind} ${i.escalate ? 'escalate' : ''}">
+        <button class="plan-main" data-patient="${esc(i.name)}" aria-label="${esc(i.name)}: history">
+          <span class="plan-ic">${icon(icons[i.kind])}</span>
+          <span class="plan-txt"><b>${esc(i.name)}</b><span>${esc(i.hi)}</span><em>${esc(i.en)}</em></span>
+        </button>
+        ${i.kind === 'referral' ? `<button class="plan-ask" data-followup="${esc(i.visit_id)}">${icon('mic')}पूछें<em>Ask</em></button>` : ''}
+      </li>`).join('')
     : '<li class="empty">आज कोई घर बाकी नहीं · No homes due today</li>';
+  const open = openReferrals(state.visits);
+  $('#followupBtn').hidden = open.length === 0;
+  $('#followupCount').textContent = open.length;
   const month = new Date().getMonth();
   $('#statVisits').textContent = state.visits.filter((v) => new Date(v.created_at).getMonth() === month).length;
   $('#statReferrals').textContent = state.visits.filter((v) => v.referral && !v.referral_done).length;
@@ -124,10 +135,10 @@ function renderRecords() {
     const open = v.referral && !v.referral_done;
     const when = new Date(v.created_at).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
     return `<li class="record ${open ? 'is-referral' : ''}">
-      <div class="record-top"><b>${esc(v.patient_name || '—')}</b><time>${when}</time></div>
+      <div class="record-top"><button class="name-btn" data-patient="${esc(v.patient_name || '')}">${esc(v.patient_name || '—')}${icon('chevron')}</button><time>${when}</time></div>
       <p>${esc(summary(v))}</p>
-      ${open ? `<div class="rec-actions"><span class="tag-pill red">${icon('flag')}रेफ़रल ज़रूरी · Needs referral</span><button class="link-btn" data-referred="${v.id}">रेफ़र कर दिया · Mark referred</button></div>` : ''}
-      ${v.referral && v.referral_done ? `<div class="rec-actions"><span class="tag-pill green">${icon('check')}रेफ़र हो गया · Referred</span></div>` : ''}
+      ${open ? `<div class="rec-actions"><span class="tag-pill red">${icon('flag')}रेफ़रल बाकी · Referral open</span><button class="link-btn" data-followup="${v.id}">${icon('mic')}पहुँचीं? पूछें · Follow up</button></div>` : ''}
+      ${v.referral && v.referral_done ? `<div class="rec-actions"><span class="tag-pill green">${icon('check')}पीएचसी पहुँचीं · Reached PHC</span></div>` : ''}
     </li>`;
   }).join('') : '<li class="empty">कोई रिकॉर्ड नहीं मिला · No records found</li>';
 }
@@ -244,8 +255,10 @@ async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = tr
   }
   let retried = false;
   for (;;) {
-    if (state.micBlocked || !voice.canListen) {
-      setStatus('waiting', 'नीचे लिखें या बटन दबाएँ · Type below or use the buttons');
+    if (state.micBlocked || !voice.canListen || !navigator.onLine) {
+      setStatus('waiting', navigator.onLine
+        ? 'नीचे लिखें या बटन दबाएँ · Type below or use the buttons'
+        : 'ऑफ़लाइन: नीचे लिखें · Offline: type below');
       $('#btnDone').hidden = true;
       const m = await waitManual();
       return flow === state.flow && m.text ? m : null;
@@ -272,7 +285,8 @@ async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = tr
     }
     if (r.error === 'network') {
       state.micBlocked = true;
-      showBanner('<b>इंटरनेट चाहिए · Speech needs internet.</b> Chrome speech recognition works online. You can type meanwhile.');
+      state.micBlockReason = 'network';
+      showBanner('<b>इंटरनेट चाहिए · Speech needs internet.</b> Chrome speech recognition works online. You can type meanwhile; records still save on this phone.');
       continue;
     }
     if (retryOnSilence && !retried) {
@@ -487,20 +501,136 @@ async function save(record, flow) {
   const msgEn = referralMessage(hits, 'en');
   const urgent = hits.some((h) => h.level === 'urgent');
   const instruction = (m) => (m ? m.split(/[।.]\s*/).slice(1).join(' ').trim() : '');
+  // Compare with her earlier visits: a rising BP is worth saying even below the referral line.
+  const history = patientSummary(state.visits, record.patient_name);
+  const rising = history && history.visits.length > 1 && history.trend === 'rising' && record.bp_systolic;
+  const firstBp = rising ? history.bp[Math.max(0, history.bp.length - 3)] : null;
+  const trendHi = rising ? `पिछली विज़िट से बीपी बढ़ रहा है: ${firstBp.sys}/${firstBp.dia} से ${record.bp_systolic}/${record.bp_diastolic}।` : '';
   $('#resultBox').innerHTML = `
     <div class="result"><div class="big">${icon('check')}</div><h3>विज़िट सेव हो गई</h3><p>Visit saved · ${esc(record.patient_name || '')}</p></div>
+    ${rising ? `<button class="trend-note" data-patient="${esc(record.patient_name)}">${icon('pulse')}<span><b>${esc(trendHi)}</b><em>BP rising since earlier visits. Tap to see her history.</em></span></button>` : ''}
     ${hits.length
       ? `<div class="alert ${urgent ? 'urgent' : ''}" role="alert"><h3>${icon('alert')}खतरे का संकेत · Danger sign</h3>
           <ul>${hits.map((h) => `<li>${esc(h.hi)} · ${esc(h.en)}</li>`).join('')}</ul>
           <p><b>${esc(instruction(msg))}</b><br>${esc(instruction(msgEn))}</p></div>`
       : `<p class="ok-note">${icon('check')}कोई खतरे का संकेत नहीं · No danger signs</p>`}`;
   setStatus('done');
-  await say(hits.length ? `सेव हो गया। ${msg}` : 'सेव हो गया। कोई खतरे का संकेत नहीं मिला।', flow);
+  await say(`${hits.length ? `सेव हो गया। ${msg}` : 'सेव हो गया। कोई खतरे का संकेत नहीं मिला।'} ${trendHi}`.trim(), flow);
   if (flow === state.flow) setStatus('done');
+}
+
+/**
+ * Referral follow-up by voice: "Meena Devi ko 2 din pehle refer kiya tha. Kya ve PHC pahunchin?"
+ * "haan" closes the referral, "nahi" logs the attempt; after 3 days she is told to inform the ANM.
+ */
+async function followupFlow(onlyId = null) {
+  const flow = ++state.flow;
+  queued = null;
+  voice.stopSpeaking();
+  closePatient();
+  let items = openReferrals(state.visits);
+  if (onlyId) {
+    const v = state.visits.find((x) => x.id === onlyId);
+    items = items.filter((i) => i.id === onlyId || (v && i.name === v.patient_name));
+  }
+  if (!items.length) { toast('कोई रेफ़रल बाकी नहीं · No open referrals'); return; }
+  openSheet('listen');
+  setLoop(null);
+  $('#filledBox').hidden = true;
+  let closed = 0;
+  let answered = 0;
+  for (let n = 0; n < items.length; n++) {
+    const item = items[n];
+    const q = { id: 'followup', hi: followupQuestion(item, 'hi'), en: followupQuestion(item, 'en'), hint: 'जैसे: “हाँ, पहुँच गई” या “नहीं, अभी नहीं गई”' };
+    let outcome = null;
+    for (let attempt = 0; attempt < 2 && !outcome; attempt++) {
+      showQuestion(q, n + 1, false);
+      $('#qStep').textContent = `रेफ़रल फ़ॉलो-अप ${n + 1}/${items.length} · Referral follow-up`;
+      await say(attempt ? 'समझ नहीं आया। “हाँ” या “नहीं” बोलें।' : q.hi, flow);
+      const ans = await hear(flow, { silenceMs: 1600, maxMs: 12000, label: 'बोलें “हाँ” या “नहीं” · Say haan or nahi' });
+      if (!ans) return;
+      if (ans.text === '__skip__') break;
+      if (ans.text === '__replay__' || ans.text === '__retry__') { attempt--; continue; }
+      outcome = ans.text === '__confirm__' ? 'reached' : classifyFollowup(ans.text);
+    }
+    if (flow !== state.flow) return;
+    if (!outcome) continue;
+    const visit = state.visits.find((v) => v.id === item.id);
+    state.visits = store.updateVisit(state.visits, item.id, applyFollowup(visit, outcome));
+    answered++;
+    if (outcome === 'reached') closed++;
+    renderAll();
+    $('#liveTranscript').innerHTML = `<b>${esc(followupReply(outcome, item))}</b><br><span class="faint">${esc(followupReply(outcome, item, 'en'))}</span>`;
+    await say(followupReply(outcome, item), flow);
+  }
+  if (flow !== state.flow) return;
+  closeSheet();
+  if (answered) toast(`${closed} रेफ़रल पूरे, ${answered - closed} बाकी · ${closed} closed, ${answered - closed} still open`);
+}
+
+/* ---------------- Patient history ---------------- */
+
+function bpChart(points) {
+  if (points.length < 2) return '';
+  const W = 320, H = 150, L = 52, R = 32, T = 18, B = 28;
+  const vals = points.flatMap((p) => [p.sys, p.dia]);
+  const lo = Math.min(...vals, 70) - 5;
+  const hi = Math.max(...vals, 150) + 5;
+  const x = (i) => L + (i * (W - L - R)) / (points.length - 1);
+  const y = (v) => T + ((hi - v) * (H - T - B)) / (hi - lo);
+  const line = (k) => points.map((p, i) => `${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ');
+  const day = (iso) => new Date(iso).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' });
+  return `<svg class="bp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="BP over visits: ${points.map((p) => `${p.sys}/${p.dia}`).join(', ')}">
+    <line class="limit" x1="${L}" x2="${W - R}" y1="${y(140)}" y2="${y(140)}"/><text class="limit-t" x="${L - 6}" y="${y(140) + 4}" text-anchor="end">140</text>
+    <line class="limit" x1="${L}" x2="${W - R}" y1="${y(90)}" y2="${y(90)}"/><text class="limit-t" x="${L - 6}" y="${y(90) + 4}" text-anchor="end">90</text>
+    <polyline class="sys" points="${line('sys')}"/><polyline class="dia" points="${line('dia')}"/>
+    ${points.map((p, i) => `<circle class="sys-d ${p.sys >= 140 ? 'hot' : ''}" cx="${x(i)}" cy="${y(p.sys)}" r="4.5"/><text class="val" x="${x(i)}" y="${y(p.sys) - 9}" text-anchor="middle">${p.sys}/${p.dia}</text>
+      <circle class="dia-d" cx="${x(i)}" cy="${y(p.dia)}" r="3.5"/><text class="day" x="${x(i)}" y="${H - 8}" text-anchor="middle">${day(p.at)}</text>`).join('')}
+  </svg>`;
+}
+
+function openPatient(name) {
+  const s = patientSummary(state.visits, name);
+  if (!s) return;
+  state.patient = s.name;
+  const type = s.visit_type ? VISIT_TYPES[s.visit_type] : null;
+  const trendText = {
+    rising: ['बीपी बढ़ रहा है', 'BP rising', 'bad'],
+    falling: ['बीपी कम हो रहा है', 'BP falling', 'good'],
+    stable: ['बीपी स्थिर है', 'BP stable', 'good'],
+  }[s.trend];
+  const due = s.next ? new Date(s.next.date) : null;
+  const dueDays = due ? Math.ceil((due - new Date()) / 86400000) : null;
+  const dueWhen = due ? `${due.toLocaleDateString('hi-IN', { day: 'numeric', month: 'long' })}${dueDays < 0 ? ' · छूट गई / overdue' : dueDays === 0 ? ' · आज / today' : ''}` : '';
+  const weight = s.weight.length >= 2 ? `${s.weight[0].kg} → ${s.weight[s.weight.length - 1].kg} kg` : s.weight[0] ? `${s.weight[0].kg} kg` : null;
+  const openRef = openReferrals(state.visits).find((r) => r.name === s.name);
+
+  $('#patientBody').innerHTML = `
+    <div class="pt-head">
+      <span class="pt-avatar">${icon('user')}</span>
+      <div><h3>${esc(s.name)}</h3><p>${type ? `${esc(type.hi)} · ${esc(type.en)} · ` : ''}${s.visits.length} विज़िट / visits</p></div>
+    </div>
+    ${openRef ? `<div class="pt-alert">${icon('flag')}<span><b>${openRef.days === 0 ? 'आज रेफ़र किया, पीएचसी पहुँचना बाकी' : `रेफ़रल ${openRef.days} दिन से बाकी`}</b><em>${openRef.days === 0 ? 'Referred today, not yet at the PHC' : `Referral open ${openRef.days} days`}${openRef.attempts ? ` · asked ${openRef.attempts}×` : ''}</em></span><button class="pill-btn" data-followup="${esc(openRef.id)}">${icon('mic')}पूछें</button></div>` : ''}
+    ${s.bp.length >= 2 ? `<div class="pt-card"><div class="pt-card-h">${icon('pulse')}<b>बीपी · Blood pressure</b>${trendText ? `<span class="trend ${trendText[2]}">${trendText[0]} · ${trendText[1]}</span>` : ''}</div>${bpChart(s.bp)}</div>` : ''}
+    <div class="pt-facts">
+      ${s.next ? `<div>${icon('calendar')}<span><b>${esc(s.next.hi)}</b><em>${esc(s.next.en)} · ${esc(dueWhen)}</em></span></div>` : ''}
+      ${weight ? `<div>${icon('scale')}<span><b>वज़न · Weight</b><em>${esc(weight)}</em></span></div>` : ''}
+    </div>
+    <p class="live-label">सभी विज़िट · All visits</p>
+    <ol class="pt-visits">${[...s.visits].reverse().map((v) => `<li><time>${new Date(v.created_at).toLocaleDateString('hi-IN', { day: 'numeric', month: 'short' })}</time><span>${esc(summary(v)) || '—'}${v.referral ? `<br><em class="${v.referral_done ? 'ok' : 'bad'}">${v.referral_done ? 'रेफ़रल पूरा · Reached PHC' : 'रेफ़रल बाकी · Referral open'}</em>` : ''}</span></li>`).join('')}</ol>`;
+  $('#patientSheet').hidden = false;
+  $('#patientSheet .sheet-body').scrollTop = 0;
+}
+
+function closePatient() {
+  if ($('#patientSheet').hidden) return;
+  $('#patientSheet').hidden = true;
+  voice.stopSpeaking();
 }
 
 async function handleCommand(intent) {
   closeSheet();
+  if (intent.type === 'followup') return followupFlow();
   if (intent.type === 'today') {
     switchScreen('today');
     toast('आज का प्लान सुना रही हूँ · Reading today\'s plan');
@@ -510,6 +640,7 @@ async function handleCommand(intent) {
     state.query = intent.query;
     $('#searchInput').value = intent.query;
     renderRecords();
+    if (patientVisits(state.visits, intent.query).length) openPatient(intent.query);
   } else if (intent.type === 'referrals') {
     switchScreen('records');
     setFilter('referral');
@@ -555,7 +686,11 @@ function wire() {
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { if (!$('#guideOverlay').hidden) showGuide(false); else if (!$('#sheet').hidden) closeSheet(); }
+    if (e.key === 'Escape') {
+      if (!$('#guideOverlay').hidden) showGuide(false);
+      else if (!$('#sheet').hidden) closeSheet();
+      else closePatient();
+    }
   });
 
   $('#btnDone').addEventListener('click', () => {
@@ -597,9 +732,26 @@ function wire() {
       renderRecords();
     }
   });
-  $('#recordList').addEventListener('click', (e) => {
-    const id = e.target.closest('[data-referred]')?.dataset.referred;
-    if (id) { state.visits = store.updateVisit(state.visits, id, { referral_done: true }); renderAll(); }
+  // Any name opens her history; any "Ask" button starts the referral follow-up.
+  document.addEventListener('click', (e) => {
+    const f = e.target.closest('[data-followup]');
+    if (f) { followupFlow(f.dataset.followup); return; }
+    const p = e.target.closest('[data-patient]');
+    if (p?.dataset.patient) { if (!$('#sheet').hidden) closeSheet(); openPatient(p.dataset.patient); }
+  });
+  $('#followupBtn').addEventListener('click', () => followupFlow());
+  $('#patientClose').addEventListener('click', closePatient);
+  $('#patientSheet').addEventListener('click', (e) => { if (e.target.id === 'patientSheet') closePatient(); });
+  $('#patientSpeak').addEventListener('click', () => {
+    const s = patientSummary(state.visits, state.patient);
+    if (s) voice.speak(summarySentence(s), 'hi-IN');
+  });
+  $('#installBtn').addEventListener('click', async () => {
+    if (!state.installPrompt) return;
+    state.installPrompt.prompt();
+    await state.installPrompt.userChoice.catch(() => null);
+    state.installPrompt = null;
+    $('#installBtn').hidden = true;
   });
   $('#exportCsv').addEventListener('click', exportCsv);
   $('#speakPlan').addEventListener('click', () => voice.speak(planSentence(todayPlan(state.visits)), 'hi-IN'));
@@ -608,8 +760,35 @@ function wire() {
   $('#guideStart').addEventListener('click', () => showGuide(false));
 }
 
+/* ---------------- Installable + offline ---------------- */
+
+function setupPwa() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => { /* app still works online */ });
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    state.installPrompt = e;
+    $('#installBtn').hidden = false;
+  });
+  window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; toast('ऐप इंस्टॉल हो गया · App installed'); });
+  const net = () => {
+    const off = !navigator.onLine;
+    $('#netPill').hidden = !off;
+    if (!off && state.micBlockReason === 'network') {
+      state.micBlocked = false;
+      state.micBlockReason = null;
+      $('#browserBanner').hidden = true;
+    }
+  };
+  window.addEventListener('online', () => { net(); toast('ऑनलाइन · Back online'); });
+  window.addEventListener('offline', () => { net(); toast('ऑफ़लाइन: रिकॉर्ड इसी फ़ोन में सेव होंगे · Offline: records save on this phone'); });
+  net();
+}
+
 async function init() {
   wire();
+  setupPwa();
   $('#today').textContent = new Date().toLocaleDateString('hi-IN', { weekday: 'long', day: 'numeric', month: 'long' });
   renderAll();
   renderSamples();

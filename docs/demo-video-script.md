@@ -18,9 +18,10 @@ Upload to YouTube as **Unlisted** (or Public). Not Vimeo or Drive. Keep it **und
 | 0:35–1:20 | Tap mic: the voice interview | The app asks aloud, one question at a time. **Answer**: *"सुनीता देवी"* → *"गर्भवती"* → *"सात"* → *"150 बाय 100"* → *"नहीं"* (weight skipped) → *"पैरों में सूजन और सिर दर्द"* → *"टीटी का दूसरा"*. Point at the "Filled so far" chips and the "Under the hood" record on the left. Then it reads the whole record back in Hindi. (Optional: "Experienced workers can say it all at once.") |
 | 1:20–1:45 | Correction | When it asks *"क्या यह सही है?"*, **say**: *"नहीं, आठ महीने"*. Only the month changes, highlighted in yellow, and it reads back again. |
 | 1:45–2:10 | Save + danger | **Say** *"हाँ"*. Saved, and the red **खतरे का संकेत** banner appears and is spoken: high BP, swelling with headache, refer to the ANM or PHC today. "It never names a disease. It only tells her to refer, the same day." |
-| 2:10–2:30 | Records tab | Show Sunita at the top with "रेफ़रल ज़रूरी". Tap the search mic and say *"मीना देवी"*. Tap CSV export: "Her supervisor gets clean data the same day." |
-| 2:30–2:50 | Back to the story panel | "A short voice conversation in Hindi becomes a complete record. It works with no API key, runs with docker compose up, and has 21 automated tests. Next: Bhojpuri speech and a supervisor dashboard." |
-| 2:50–3:00 | Title | "ASHA Saathi. Team Room_Mates." Stop. |
+| 2:10–2:25 | Tap the yellow "BP rising" note | Sunita's history opens: the BP chart climbs 120 → 124 → 150 across three visits. "It remembers every patient, so a worsening trend is visible." |
+| 2:25–2:45 | Close, Today screen: tap **पूछें** next to Meena Devi | The app asks *"मीना देवी को 2 दिन पहले रेफ़र किया था। क्या वे पीएचसी पहुँचीं?"* **Say** *"हाँ, पहुँच गई"*. "A referral is only done when the family reaches care. The app asks every day, and after 3 days tells her to inform the ANM." |
+| 2:45–2:55 | Point at the install icon (top bar) | "It installs like an app and keeps working offline. It runs with docker compose up, needs no API key, and has 26 automated tests." |
+| 2:55–3:00 | Title | "ASHA Saathi. Team Room_Mates." Stop. |
 
 ## If speech recognition misbehaves while recording
 

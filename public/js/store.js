@@ -1,7 +1,7 @@
 // Visit records live on the device (localStorage), so the app works without
 // a server database and without sharing patient data. Seeded with synthetic patients.
 
-const KEY = 'asha-saathi:v1';
+const KEY = 'asha-saathi:v2';
 const DAY = 86400000;
 
 function ago(days, now) {
@@ -10,8 +10,24 @@ function ago(days, now) {
 
 export function seedVisits(now = new Date()) {
   return [
+    // Earlier visits, so each patient has a history (Meena's BP has been rising).
     {
-      id: 'seed-1', patient_name: 'सुनीता देवी', visit_type: 'pregnancy', pregnancy_month: 6, child_age_months: null,
+      id: 'seed-1a', patient_name: 'सुनीता देवी', visit_type: 'pregnancy', pregnancy_month: 5, child_age_months: null,
+      bp_systolic: 120, bp_diastolic: 78, weight_kg: 52, symptoms: [], vaccine_given: null, notes: null,
+      created_at: ago(59, now), referral: false,
+    },
+    {
+      id: 'seed-2a', patient_name: 'मीना देवी', visit_type: 'pregnancy', pregnancy_month: 6, child_age_months: null,
+      bp_systolic: 128, bp_diastolic: 84, weight_kg: 57, symptoms: [], vaccine_given: 'TT1', notes: null,
+      created_at: ago(58, now), referral: false,
+    },
+    {
+      id: 'seed-2b', patient_name: 'मीना देवी', visit_type: 'pregnancy', pregnancy_month: 7, child_age_months: null,
+      bp_systolic: 136, bp_diastolic: 88, weight_kg: 59, symptoms: [], vaccine_given: 'TT2', notes: null,
+      created_at: ago(30, now), referral: false,
+    },
+    {
+      id: 'seed-1',patient_name: 'सुनीता देवी', visit_type: 'pregnancy', pregnancy_month: 6, child_age_months: null,
       bp_systolic: 124, bp_diastolic: 82, weight_kg: 54, symptoms: [], vaccine_given: 'TT1', notes: null,
       created_at: ago(31, now), referral: false,
     },
@@ -19,6 +35,7 @@ export function seedVisits(now = new Date()) {
       id: 'seed-2', patient_name: 'मीना देवी', visit_type: 'pregnancy', pregnancy_month: 8, child_age_months: null,
       bp_systolic: 146, bp_diastolic: 96, weight_kg: 61, symptoms: ['swelling', 'headache'], vaccine_given: null, notes: null,
       created_at: ago(2, now), referral: true, referral_done: false,
+      followups: [{ at: ago(1, now), reached: false }],
     },
     {
       id: 'seed-3', patient_name: 'रानी देवी', visit_type: 'child', pregnancy_month: null, child_age_months: 2,

@@ -16,6 +16,7 @@ export function classifyIntent(text) {
   if (has(t, /^(दोबारा|dobara|dubara|फिर से|phir se|repeat)/u)) return { type: 'redo' };
   if (has(t, /^(रद्द|radd|cancel|रहने दो|rehne do|छोड़ो|chhodo)/u)) return { type: 'cancel' };
   if (has(t, /^(हाँ|हां|हा|haan|han|ha|yes|ok|okay|ओके)(\s|,|$)|^(सही|sahi|theek|ठीक)\s*(है|hai)?\s*$|सेव कर|save kar/u)) return { type: 'confirm' };
+  if (has(t, /(रेफ़रल|रेफरल|referral).*(पूछ|puch|poochh|follow|फ़ॉलो|फॉलो)|follow\s?up|फ़ॉलो ?अप|फॉलो ?अप/u)) return { type: 'followup' };
   if (has(t, /(रेफ़रल|रेफरल|referral)\s*(दिखाओ|dikhao|list|सूची|बाकी|baki)/u)) return { type: 'referrals' };
   const search = t.match(/^(.+?)\s+(?:का|की|के|ka|ki|ke)\s+(?:रिकॉर्ड|रिकार्ड|record)/u);
   if (search) return { type: 'search', query: search[1] };
@@ -77,7 +78,12 @@ export function todayPlan(visits, now = new Date()) {
     const since = daysBetween(last.created_at, now);
 
     if (last.referral && !last.referral_done) {
-      items.push({ name, kind: 'referral', priority: 0, hi: 'रेफ़रल बाकी है', en: 'Referral pending' });
+      const stuck = since >= 3;
+      items.push({
+        name, kind: 'referral', priority: 0, visit_id: last.id, days: since, escalate: stuck,
+        hi: stuck ? `रेफ़रल ${since} दिन से बाकी, एएनएम को बताएँ` : 'रेफ़रल: पीएचसी पहुँचीं? पूछें',
+        en: stuck ? `Referral open ${since} days, inform the ANM` : 'Referral: did she reach the PHC?',
+      });
     }
     if (last.visit_type === 'pregnancy') {
       const gap = (last.pregnancy_month || 0) >= 8 ? 14 : 28;

@@ -24,7 +24,14 @@ One core flow, end to end, by voice:
 4. **Correct by voice.** She says *"हाँ"* to save, or a fix like *"नहीं, आठ महीने"*. Only that field changes and is read back. *"दोबारा"* starts over.
 5. **Danger check.** On save, referral rules run. High BP with swelling and headache shows a red banner and is spoken aloud: *"खतरे का संकेत … कृपया आज ही एएनएम या पीएचसी को रेफ़र करें।"* Urgent signs (bleeding, convulsions, a newborn not feeding) tell her to call 108. The app **never names a disease or suggests medicine**.
 
-It also:
+It also follows through after the visit:
+
+- **Closes the referral loop by voice.** Every day the app asks: *"मीना देवी को 2 दिन पहले रेफ़र किया था। क्या वे पीएचसी पहुँचीं?"* (Meena Devi was referred 2 days ago. Did she reach the PHC?) *"हाँ, पहुँच गई"* closes the referral; *"नहीं"* logs the attempt and reminds her tomorrow. After 3 days it tells her to inform the ANM. Say *"रेफ़रल के बारे में पूछो"* or tap **पूछें / Ask** on the plan.
+- **Keeps each patient's history.** Tap any name: all her visits, a BP chart against the 140/90 lines, weight change, and the next check-up or vaccine date, read aloud on request.
+- **Warns when BP is rising** across visits, even before it crosses the referral line: *"पिछली विज़िट से बीपी बढ़ रहा है: 120/78 से 150/100"*.
+- **Installs like an app and works offline.** Add it to the home screen. With no network it still opens and saves visits (typed input, on-device parser); speech comes back when the network does.
+
+And:
 
 - **Asks only for what is missing.** No name? *"मरीज़ का नाम क्या है?"*
 - **Questions impossible numbers.** *"BP 310 बताया, क्या यह सही है?"*
@@ -51,6 +58,7 @@ The app speaks with the natural *Google हिन्दी* voice when the brows
 
 - No `.env` and no API keys are needed. The app starts and the full voice loop works with the built-in Hindi/Hinglish parser.
 - No mic, or another browser? Every step also accepts typing, and the **sample visits** on the home screen run the exact same pipeline.
+- **Live link:** the repo includes `render.yaml`. On [Render](https://render.com), choose New > Blueprint and pick this repository; it builds the same Docker image on the free plan with HTTPS (browsers need HTTPS for the microphone).
 - Optional: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` to parse visits with Claude. If the call fails, times out or is declined, the app falls back to the rule parser automatically.
 
 Without Docker: `npm install && npm start`. Tests: `npm test`.
@@ -80,10 +88,13 @@ Without Docker: `npm install && npm start`. Tests: `npm test`.
 | Vocabulary | `public/js/core/lexicon.js` | Devanagari and Roman forms of numbers, symptoms and UIP vaccines |
 | Referral rules | `public/js/core/rules.js` | Rules are data, so a block health officer can change them without code |
 | Voice interview | `public/js/core/interview.js` | Question order, skip words, fills only what is still empty, never takes a name from a symptom answer |
+| Referral follow-up | `public/js/core/followup.js` | Open referrals, yes/no answers in Hindi and Hinglish, follow-up log, escalation to the ANM after 3 days |
+| Patient history | `public/js/core/timeline.js` | Visits per patient, BP trend, next check-up or vaccine, spoken summary |
+| Offline | `public/sw.js`, `public/manifest.webmanifest` | Installable app; network first, cached copy when offline; API calls never cached |
 | Intents and day plan | `public/js/core/assistant.js` | "हाँ", "दोबारा", "आज किसके घर…", search; check-up and vaccine due dates |
 | Server | `server/index.js` | Small Node HTTP server: static files, `/api/parse`, `/api/health` |
 | Claude extractor | `server/claude.js` | Official Anthropic SDK, zod schema via structured outputs, safe fallback |
-| Tests | `test/core.test.js` | 21 tests: parsing, corrections, interview, rules, intents, read-back, day plan |
+| Tests | `test/core.test.js` | 26 tests: parsing, corrections, interview, rules, intents, read-back, day plan, referral follow-up, patient history |
 
 ## Safety and privacy
 
@@ -94,6 +105,7 @@ Without Docker: `npm install && npm start`. Tests: `npm test`.
 ## Honest limits and what's next
 
 - Browser speech recognition handles Hindi well, but not Bhojpuri, Maithili or other dialects, and it needs a connection. **Next:** an Indic speech model (Sarvam, AI4Bharat or Bhashini) for dialects and noisy rooms.
+- Offline mode saves visits on the phone, but Chrome's Hindi speech recognition needs a network; offline she types, or waits for the network.
 - Records are per device. **Next:** sync to the government system through the block office, so the ASHA's own workflow stays the same.
 - Referral thresholds follow common maternal and newborn danger signs and must be validated with the state health department before real use.
 

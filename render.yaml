@@ -1,0 +1,13 @@
+# One-click deploy on Render (free plan): New > Blueprint > pick this repo.
+# HTTPS comes with it, which browsers require for the microphone.
+services:
+  - type: web
+    name: asha-saathi
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      # Optional. Leave empty to use the built-in Hindi/Hinglish parser.
+      - key: ANTHROPIC_API_KEY
+        sync: false

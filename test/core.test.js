@@ -188,3 +188,64 @@ test('skip words and numbers', () => {
   assert.equal(extractNumber('saat mahine'), 7);
   assert.equal(extractNumber('52.5 किलो'), 52.5);
 });
+
+import { openReferrals, classifyFollowup, applyFollowup, followupQuestion, followupReply } from '../public/js/core/followup.js';
+import { patientSummary, bpTrend, summarySentence } from '../public/js/core/timeline.js';
+import { seedVisits } from '../public/js/store.js';
+
+test('referral follow-up: yes/no answers in Hindi and Hinglish', () => {
+  assert.equal(classifyFollowup('हाँ, पहुँच गई'), 'reached');
+  assert.equal(classifyFollowup('haan pahunch gayi'), 'reached');
+  assert.equal(classifyFollowup('भर्ती हो गई'), 'reached');
+  assert.equal(classifyFollowup('नहीं, अभी नहीं गई'), 'not_reached');
+  assert.equal(classifyFollowup('nahi gayi abhi tak'), 'not_reached');
+  assert.equal(classifyFollowup('परिवार ने मना कर दिया'), 'not_reached');
+  assert.equal(classifyFollowup('पता नहीं'), 'not_reached');
+  assert.equal(classifyFollowup('कल बारिश थी'), null);
+});
+
+test('referral follow-up: open list, closing and escalation after 3 days', () => {
+  const now = new Date('2026-11-30T09:00:00Z');
+  const iso = (d) => new Date(now - d * 86400000).toISOString();
+  const visits = [
+    { id: 'a', patient_name: 'मीना देवी', referral: true, referral_done: false, created_at: iso(2) },
+    { id: 'b', patient_name: 'गीता देवी', referral: true, referral_done: false, created_at: iso(4), followups: [{ at: iso(1), reached: false }] },
+    { id: 'c', patient_name: 'कविता देवी', referral: true, referral_done: true, created_at: iso(5) },
+  ];
+  const open = openReferrals(visits, now);
+  assert.deepEqual(open.map((o) => [o.id, o.days, o.escalate, o.attempts]), [['b', 4, true, 1], ['a', 2, false, 0]]);
+  assert.match(followupQuestion(open[1]), /^मीना देवी को 2 दिन पहले रेफ़र किया था।/);
+  assert.match(followupReply('not_reached', open[0]), /एएनएम/);
+
+  const closed = applyFollowup(visits[0], 'reached', now);
+  assert.equal(closed.referral_done, true);
+  assert.equal(closed.followups.length, 1);
+  const pending = applyFollowup(visits[1], 'not_reached', now);
+  assert.equal(pending.referral_done, undefined);
+  assert.equal(pending.followups.length, 2);
+  assert.equal(openReferrals([{ ...visits[0], ...closed }], now).length, 0);
+});
+
+test('patient timeline: rising BP, visits in order, next check-up', () => {
+  const now = new Date('2026-11-30T09:00:00Z');
+  const s = patientSummary(seedVisits(now), 'मीना देवी');
+  assert.equal(s.visits.length, 3);
+  assert.deepEqual(s.bp.map((b) => b.sys), [128, 136, 146]);
+  assert.equal(s.trend, 'rising');
+  assert.equal(s.open_referral, true);
+  assert.equal(s.next.kind, 'checkup');
+  assert.equal(Math.round((s.next.date - now) / 86400000), 12); // month 8: every 14 days, last visit 2 days ago
+  assert.match(summarySentence(s), /बीपी बढ़ रहा है, 128 से 146/);
+});
+
+test('patient timeline: small changes are stable, one reading has no trend', () => {
+  assert.equal(bpTrend([{ bp_systolic: 120 }, { bp_systolic: 124 }]), 'stable');
+  assert.equal(bpTrend([{ bp_systolic: 150 }, { bp_systolic: 132 }]), 'falling');
+  assert.equal(bpTrend([{ bp_systolic: 120 }]), null);
+});
+
+test('intents: referral follow-up by voice', () => {
+  assert.equal(classifyIntent('रेफ़रल के बारे में पूछो')?.type, 'followup');
+  assert.equal(classifyIntent('referral follow up')?.type, 'followup');
+  assert.equal(classifyIntent('रेफ़रल दिखाओ')?.type, 'referrals');
+});
