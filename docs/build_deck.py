@@ -106,7 +106,7 @@ para("<font color='#F7C9D6'><b>She speaks one sentence in Hindi.</b></font> <fon
      "and danger signs are flagged for referral on the spot.</font>", 64, 240, 760,
      ParagraphStyle("t", fontName="R", fontSize=18, leading=26))
 c.setFont("R", 11); c.setFillColor(PINK)
-c.drawString(64, 60, "Working prototype: docker compose up  ·  Hindi + Hinglish  ·  16 automated tests  ·  never diagnoses")
+c.drawString(64, 60, "Working prototype: docker compose up  ·  Hindi + Hinglish  ·  21 automated tests  ·  never diagnoses")
 
 # 2. Problem
 frame("The problem", "Every home visit ends in paperwork")
@@ -126,7 +126,7 @@ box(612, 160, 292, 120, "How often it hurts", "Every visit, every day. Paperwork
 # 3. Solution
 frame("The solution", "One sentence in, one complete record out")
 steps = [
-    ("1  Speak", "She taps one big mic and talks naturally: \"Sunita Devi, saat mahine ki garbhvati, BP 150 by 100, pairon mein sujan, sir dard, TT ka doosra teeka.\""),
+    ("1  Interview", "She taps one mic. The app asks aloud, like the register's columns: \"Mareez ka naam?\", \"Kaunsa mahina?\", \"BP kitna?\", \"Koi takleef?\", \"Koi teeka?\" She answers by voice, or says the whole visit at once."),
     ("2  Understand", "Speech becomes a structured record: name, visit type, month, BP, weight, symptoms, vaccine. Anything not said stays empty. It never guesses."),
     ("3  Read back", "The app reads the record aloud in Hindi and shows a large card: \"... kya yeh sahi hai?\""),
     ("4  Confirm", "\"Haan\" saves. \"Nahin, aath mahine\" changes only that field and reads it back. \"Dobara\" starts again."),
@@ -154,13 +154,14 @@ bullets([
 frame("What works today", "A working prototype, one core flow end to end")
 table([
     ["Feature", "Status in the submitted build"],
-    ["Hindi speech in, Hindi speech out", "Browser speech recognition (hi-IN) and speech synthesis; live transcript on screen"],
+    ["Voice interview", "The app asks one question at a time (name, type, month, BP, weight, symptoms, vaccine) and skips what she already said; \"nahin\" skips a question"],
+    ["Hindi speech in, Hindi speech out", "Continuous recognition (hi-IN) that waits for a real pause; natural Google Hindi voice; live transcript on screen"],
     ["Visit parsing", "Hindi/Hinglish rule parser (no key needed), or Claude via structured outputs when a key is set, with automatic fallback"],
     ["Read-back and voice correction", "Only the corrected field changes and is highlighted; a missing name is asked; an impossible BP or weight is questioned"],
     ["Danger-sign rules", "11 rules as data: high or very high BP, swelling with headache or blurred vision, bleeding, convulsions, fever, reduced baby movement, newborn not feeding, fast breathing"],
     ["Today's plan by voice", "Open referrals, pregnancy check-ups (monthly, fortnightly from month 8), child vaccines from the immunisation schedule"],
     ["Records", "Voice search, referral filter, mark referred, CSV export for the supervisor"],
-    ["Engineering", "docker compose up with no .env; 16 automated tests; data stays on the device; synthetic demo patients"],
+    ["Engineering", "docker compose up with no .env; 21 automated tests; data stays on the device; synthetic demo patients"],
 ], 56, H - 118, [260, 588])
 
 # 6. Architecture

@@ -57,7 +57,7 @@
       <h2 class="guide-title">Try it in 3 steps</h2>
       <ol class="guide">
         <li><span class="num">1</span><div><b>Tap the pink mic</b><small>Allow the microphone when Chrome asks.</small></div></li>
-        <li><span class="num">2</span><div><b>Read the sentence shown on screen</b><small>Speak normally. Pauses are fine. Tap <em>Done</em> when finished.</small></div></li>
+        <li><span class="num">2</span><div><b>Answer the questions it asks, by voice</b><small>Name, pregnancy month, BP, symptoms, vaccine, about the patient you just visited. Say “nahin” to skip one, or say the whole visit in one go.</small></div></li>
         <li><span class="num">3</span><div><b>Listen, then say “हाँ” to save</b><small>Or correct it: “नहीं, आठ महीने”.</small></div></li>
       </ol>
 
@@ -189,18 +189,29 @@
 
           <!-- LISTEN -->
           <div class="phase" id="phase-listen">
-            <h3 class="phase-title" id="listenTitle">बोलिए <span>Speak now</span></h3>
-            <div class="say-card" id="sayCard">
-              <p class="say-label"><svg class="i"><use href="#i-speaker"/></svg>ऐसे बोलें · Read this aloud</p>
-              <p class="say-text" id="sayText"></p>
+            <div class="q-card">
+              <div class="q-top">
+                <p class="q-step" id="qStep">सवाल 1 · Question 1</p>
+                <button class="q-replay" id="qReplay" aria-label="Repeat the question"><svg class="i"><use href="#i-speaker"/></svg>फिर सुनें</button>
+              </div>
+              <h3 class="q-text" id="qText">मरीज़ का नाम बताइए।</h3>
+              <p class="q-en" id="qEn">What is the patient's name?</p>
+              <p class="q-hint" id="qHint"></p>
             </div>
-            <div class="checklist" id="checklist"></div>
+            <p class="q-tip" id="qTip"><svg class="i"><use href="#i-help"/></svg><span>पूरी विज़िट एक साथ भी बोल सकती हैं<em>Tip: you can also say the whole visit in one go</em></span></p>
             <div class="live-box">
               <p class="live-label">आपने बोला · You said</p>
               <p class="live" id="liveTranscript" aria-live="polite"><span class="faint">…</span></p>
             </div>
             <div class="wave" id="wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
-            <button class="btn primary" id="btnDone"><svg class="i"><use href="#i-check"/></svg>बोल दिया · Done</button>
+            <div class="actions">
+              <button class="btn primary" id="btnDone"><svg class="i"><use href="#i-check"/></svg>बोल दिया · Done</button>
+              <button class="btn wide" id="btnSkip"><svg class="i"><use href="#i-chevron"/></svg>छोड़ें, अगला सवाल · Skip</button>
+            </div>
+            <div class="filled" id="filledBox" hidden>
+              <p class="live-label">अब तक भरा · Filled so far</p>
+              <div class="checklist" id="checklist"></div>
+            </div>
           </div>
 
           <!-- REVIEW -->
@@ -243,7 +254,7 @@
           <p class="sub">How ASHA Saathi works</p>
           <ol class="guide-steps">
             <li><span class="num">1</span><div><b>गुलाबी माइक दबाएँ</b><small>Tap the pink mic. Allow the microphone.</small></div></li>
-            <li><span class="num">2</span><div><b>स्क्रीन पर लिखा वाक्य बोलें</b><small>Read the sentence on screen. Then tap “Done”.</small></div></li>
+            <li><span class="num">2</span><div><b>ऐप के सवालों का जवाब बोलें</b><small>The app asks about the patient: name, month, BP, symptoms, vaccine. Say “nahin” to skip.</small></div></li>
             <li><span class="num">3</span><div><b>सुनें, फिर “हाँ” बोलें</b><small>The app reads it back. Say “haan” to save, or correct it.</small></div></li>
           </ol>
           <p class="guide-note"><svg class="i"><use href="#i-chrome"/></svg>Voice works in Chrome or Edge. No mic? Use a sample visit or type.</p>

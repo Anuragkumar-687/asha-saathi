@@ -126,3 +126,65 @@ test('morning plan: referral first, then check-up, then vaccine', () => {
   assert.deepEqual(plan.map((p) => [p.name, p.kind]), [['मीना देवी', 'referral'], ['सुनीता देवी', 'checkup'], ['रानी देवी', 'vaccine']]);
   assert.match(planSentence(plan), /^आज 3 घर/);
 });
+
+import { nextQuestion, applyAnswer, isSkip, extractNumber } from '../public/js/core/interview.js';
+import { EMPTY_RECORD } from '../public/js/core/parser.js';
+
+const blank = () => ({ ...EMPTY_RECORD, symptoms: [] });
+
+function interview(answers) {
+  let record = blank();
+  const asked = new Set();
+  const order = [];
+  for (const a of answers) {
+    const q = nextQuestion(record, asked);
+    if (!q) break;
+    order.push(q.id);
+    ({ record } = applyAnswer(record, q.id, a));
+    asked.add(q.id);
+  }
+  return { record, order, next: nextQuestion(record, asked) };
+}
+
+test('interview: one question at a time for a pregnancy visit', () => {
+  const { record, order, next } = interview(['सुनीता देवी', 'गर्भवती', 'सात', '130 बाय 90', '54 किलो', 'पैरों में सूजन', 'टीटी का दूसरा']);
+  assert.deepEqual(order, ['patient_name', 'visit_type', 'pregnancy_month', 'bp', 'weight_kg', 'symptoms', 'vaccine_given']);
+  assert.equal(record.patient_name, 'सुनीता देवी');
+  assert.equal(record.pregnancy_month, 7);
+  assert.equal(record.bp_systolic, 130);
+  assert.equal(record.weight_kg, 54);
+  assert.deepEqual(record.symptoms, ['swelling']);
+  assert.equal(record.vaccine_given, 'TT2');
+  assert.equal(next, null);
+});
+
+test('interview: saying everything at once skips the filled questions', () => {
+  const { order, record } = interview(['सुनीता देवी सात महीने की गर्भवती बीपी 130 बाय 90 पैरों में सूजन टीटी का दूसरा टीका', '54 किलो']);
+  assert.deepEqual(order, ['patient_name', 'weight_kg']);
+  assert.equal(record.bp_systolic, 130);
+});
+
+test('interview: "nahin" / "kuch nahi" skips a question and leaves it empty', () => {
+  const { record, next } = interview(['रानी देवी', 'बच्चा', 'तीन', 'नहीं', 'कुछ नहीं', 'पेंटा']);
+  assert.equal(record.visit_type, 'child');
+  assert.equal(record.child_age_months, 3);
+  assert.equal(record.weight_kg, null);
+  assert.deepEqual(record.symptoms, []);
+  assert.equal(record.vaccine_given, 'PENTA');
+  assert.equal(next, null);
+});
+
+test('interview: a symptom answer never overwrites the name', () => {
+  const { record } = interview(['मीना देवी', 'गर्भवती', 'आठ', '150 बाय 100', 'नहीं', 'पैरों में सूजन और सिर दर्द']);
+  assert.equal(record.patient_name, 'मीना देवी');
+  assert.deepEqual(record.symptoms.sort(), ['headache', 'swelling']);
+});
+
+test('skip words and numbers', () => {
+  assert.ok(isSkip('कुछ नहीं'));
+  assert.ok(isSkip('nahi liya'));
+  assert.ok(!isSkip('नाज़िया'));
+  assert.equal(extractNumber('सात'), 7);
+  assert.equal(extractNumber('saat mahine'), 7);
+  assert.equal(extractNumber('52.5 किलो'), 52.5);
+});

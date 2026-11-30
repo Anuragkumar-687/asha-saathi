@@ -1,6 +1,7 @@
 // ASHA Saathi app controller: the guided voice loop and the screens.
 import * as voice from './voice.js';
-import { parseVisit, applyCorrection, missingRequired, implausibleFields, extractName, extractAges } from './core/parser.js';
+import { parseVisit, applyCorrection, missingRequired, implausibleFields, extractName, extractAges, EMPTY_RECORD } from './core/parser.js';
+import { nextQuestion, applyAnswer } from './core/interview.js';
 import { checkDangerSigns, referralMessage } from './core/rules.js';
 import { classifyIntent, readBack, todayPlan, planSentence } from './core/assistant.js';
 import { VISIT_TYPES, symptomLabel, vaccineLabel } from './core/lexicon.js';
@@ -10,13 +11,6 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const icon = (name, cls = '') => `<svg class="i ${cls}"><use href="#i-${name}"/></svg>`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-/* Sentences we show her to read aloud (with a roman version for non-Hindi readers). */
-const EXAMPLES = [
-  { hi: 'सुनीता देवी, सात महीने की गर्भवती, बीपी 130 बाय 90, पैरों में सूजन, टीटी का दूसरा टीका लग गया', roman: 'Sunita Devi, saat mahine ki garbhvati, BP 130 by 90, pairon mein sujan, TT ka doosra teeka lag gaya' },
-  { hi: 'मीना देवी, आठ महीने की गर्भवती, बीपी 150 बाय 100, सूजन और सिर दर्द', roman: 'Meena Devi, aath mahine ki garbhvati, BP 150 by 100, sujan aur sir dard' },
-  { hi: 'रानी देवी का बेटा, 3 महीने का, पेंटा का टीका लगा, वज़न 5 किलो', roman: 'Rani Devi ka beta, 3 mahine ka, penta ka teeka laga, vajan 5 kilo' },
-];
 
 const SAMPLES = [
   { tag: 'गर्भवती · खतरे का संकेत / Pregnancy · danger sign', text: 'सुनीता देवी सात महीने की गर्भवती बीपी 150 बाय 100 पैरों में सूजन सिर दर्द टीटी का दूसरा टीका लग गया' },
@@ -145,17 +139,27 @@ function renderSamples() {
     </button>`).join('');
 }
 
-const CHECKS = [
-  ['name', 'user', 'नाम · Name', (r) => r.patient_name],
-  ['type', 'calendar', 'महीना / उम्र · Month', (r) => r.pregnancy_month || r.child_age_months != null || r.visit_type],
-  ['bp', 'pulse', 'बीपी · BP', (r) => r.bp_systolic],
-  ['sym', 'thermo', 'लक्षण · Symptoms', (r) => r.symptoms?.length],
-  ['vac', 'syringe', 'टीका · Vaccine', (r) => r.vaccine_given],
-];
+/** Chips with what the interview has filled so far. */
+function renderFilled(record) {
+  const plain = new Set(['patient_name', 'visit_type', 'symptoms', 'vaccine_given']);
+  const chips = FIELDS
+    .map(([k, ic, hi]) => [k, ic, hi, fieldValue(record, k)])
+    .filter(([, , , v]) => v != null)
+    .map(([k, ic, hi, v]) => `<span class="chk on">${icon(ic)}${plain.has(k) ? '' : `${hi} `}${esc(String(v))}</span>`);
+  $('#checklist').innerHTML = chips.join('');
+  $('#filledBox').hidden = chips.length === 0;
+}
 
-function renderChecklist(text = '') {
-  const r = text ? parseVisit(text) : {};
-  $('#checklist').innerHTML = CHECKS.map(([k, ic, label, has]) => `<span class="chk ${has(r) ? 'on' : ''}" data-k="${k}">${icon(has(r) ? 'check' : ic)}${label}</span>`).join('');
+function showQuestion(q, n, first) {
+  state.currentQ = q;
+  $('#qStep').textContent = n ? `सवाल ${n} · Question ${n}` : 'पूछिए · Ask';
+  $('#qText').textContent = q.hi;
+  $('#qEn').textContent = q.en;
+  $('#qHint').textContent = q.hint || '';
+  $('#qHint').hidden = !q.hint;
+  $('#qTip').hidden = !first;
+  $('#btnSkip').hidden = !n || q.id === 'patient_name';
+  $('#liveTranscript').innerHTML = '<span class="faint">…</span>';
 }
 
 const FIELDS = [
@@ -232,6 +236,7 @@ async function say(text, flow) {
  * Never dead-ends: on silence or a blocked mic it waits for the user.
  */
 async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = true, label } = {}) {
+  if (flow !== state.flow) return null; // a cancelled flow must never take the next answer
   if (queued) {
     const text = queued;
     queued = null;
@@ -253,8 +258,7 @@ async function hear(flow, { silenceMs = 2200, maxMs = 30000, retryOnSilence = tr
       silenceMs, maxMs,
       onInterim: (fin, int) => {
         $('#liveTranscript').innerHTML = `${esc(fin)} <span class="interim">${esc(int)}</span>`;
-        if (!$('#phase-listen').hidden) renderChecklist(`${fin} ${int}`);
-        else $('#statusText').textContent = `“${`${fin} ${int}`.trim()}”`;
+        if ($('#phase-listen').hidden) $('#statusText').textContent = `“${`${fin} ${int}`.trim()}”`;
       },
     });
     state.listening = false;
@@ -304,53 +308,107 @@ async function typewriter(text, flow) {
   for (let i = 0; i <= text.length; i += 2) {
     if (flow !== state.flow) return;
     el.textContent = text.slice(0, i);
-    renderChecklist(text.slice(0, i));
     await new Promise((r) => setTimeout(r, 20));
   }
   el.textContent = text;
-  renderChecklist(text);
 }
 
 /* ---------------- The voice loop ---------------- */
 
-async function visitFlow({ sample = null, prompt = null } = {}) {
+/** Ask "aaj kiske ghar jaana hai?" style commands. */
+async function commandFlow() {
+  const flow = ++state.flow;
+  queued = null;
+  voice.stopSpeaking();
+  openSheet('listen');
+  $('#filledBox').hidden = true;
+  showQuestion({ hi: 'पूछिए: “आज किसके घर जाना है?”', en: "Ask: whose homes are due today?", hint: 'या: “मीना देवी का रिकॉर्ड दिखाओ”' }, 0, false);
+  const ans = await hear(flow, { silenceMs: 1600, maxMs: 12000 });
+  if (!ans) return;
+  const intent = classifyIntent(ans.text);
+  if (intent && intent.type !== 'confirm') return handleCommand(intent);
+  closeSheet();
+  toast('समझ नहीं आया · Not understood. Try “आज किसके घर जाना है?”');
+}
+
+/** The visit interview: one question at a time, skipping what she already said. */
+async function visitFlow({ sample = null } = {}) {
   const flow = ++state.flow;
   queued = null;
   voice.stopSpeaking();
   openSheet('listen');
   setLoop('listen');
+  $('#hoodRules').textContent = 'Run after she confirms.';
 
-  const ex = prompt || EXAMPLES[state.example++ % EXAMPLES.length];
-  $('#sayText').innerHTML = `${esc(ex.hi)}${ex.roman ? `<br><span class="faint" style="font-size:14px;font-weight:500">${esc(ex.roman)}</span>` : ''}`;
-  $('#listenTitle').innerHTML = prompt ? 'पूछिए <span>Ask now</span>' : 'बोलिए <span>Speak now: read the sentence below, or your own visit</span>';
-  $('#liveTranscript').innerHTML = '<span class="faint">…</span>';
-  renderChecklist('');
-  $('#sayCard').hidden = false;
-  $('#checklist').hidden = Boolean(prompt);
+  let record = { ...EMPTY_RECORD, symptoms: [] };
+  const asked = new Set();
+  const retried = new Set();
+  let first = true;
+  renderFilled(record);
 
-  let heard;
+  // A long first answer (or a sample) is a whole visit: use the full parser.
+  const takeWholeVisit = async (text) => {
+    setLoop('understand');
+    setStatus('thinking');
+    showHood({ transcript: text });
+    const { record: parsed, engine, ms } = await understand(text);
+    const merged = { ...record };
+    for (const [k, v] of Object.entries(parsed)) if (v != null && !(Array.isArray(v) && !v.length)) merged[k] = v;
+    merged.symptoms = merged.symptoms || [];
+    showHood({ record: merged, engine, ms });
+    return merged;
+  };
+
   if (sample) {
+    showQuestion(nextQuestion(record, asked), 1, true);
     setStatus('listening', 'सैंपल · Sample visit');
     await typewriter(sample, flow);
-    heard = { text: sample, source: 'typed' };
-  } else {
-    heard = await hear(flow);
+    if (flow !== state.flow) return;
+    record = await takeWholeVisit(sample);
+    if (flow !== state.flow) return;
+    renderFilled(record);
+    first = false;
   }
-  if (!heard || flow !== state.flow) return;
-  $('#btnDone').hidden = true;
 
-  // Commands work from the main mic too ("aaj kiske ghar jaana hai?").
-  const intent = classifyIntent(heard.text);
-  if (intent && intent.type !== 'confirm') return handleCommand(intent);
+  for (let guard = 0; guard < 20; guard++) {
+    const q = nextQuestion(record, asked);
+    if (!q) break;
+    showQuestion(q, asked.size + 1, first);
+    setLoop('listen');
+    await say(q.hi, flow);
+    const ans = await hear(flow, { silenceMs: first ? 2600 : 1800, maxMs: first ? 30000 : 15000, label: 'सुन रही हूँ, बोलिए · Listening, please answer' });
+    if (!ans) return;
+    if (ans.text === '__replay__' || ans.text === '__retry__') continue;
+    if (ans.text === '__skip__') { asked.add(q.id); continue; }
 
-  setLoop('understand');
-  setStatus('thinking');
-  showHood({ transcript: heard.text });
-  const { record: parsed, engine, ms } = await understand(heard.text);
+    if (first) {
+      const intent = classifyIntent(ans.text);
+      if (intent && intent.type !== 'confirm') return handleCommand(intent);
+    }
+
+    let filled;
+    if (first && ans.text.trim().split(/\s+/).length > 4) {
+      record = await takeWholeVisit(ans.text);
+      if (flow !== state.flow) return;
+      const v = record[q.field];
+      filled = Array.isArray(v) ? v.length > 0 : v != null;
+    } else {
+      showHood({ transcript: ans.text });
+      const res = applyAnswer(record, q.id, ans.text);
+      record = res.record;
+      filled = res.filled || res.skipped;
+      showHood({ record });
+    }
+    first = false;
+    renderFilled(record);
+
+    if (filled || retried.has(q.id)) asked.add(q.id);
+    else {
+      retried.add(q.id);
+      await say('समझ नहीं आया, कृपया फिर से बताइए।', flow);
+    }
+  }
   if (flow !== state.flow) return;
-  let record = { ...parsed, symptoms: parsed.symptoms || [] };
-  showHood({ record, engine, ms });
-  $('#hoodRules').textContent = 'Run after she confirms.';
 
   openSheet('review');
   renderReview(record);
@@ -491,7 +549,9 @@ function wire() {
   const startVisit = () => visitFlow();
   $('#micFab').addEventListener('click', startVisit);
   $('#heroMic').addEventListener('click', startVisit);
-  $('#askPlan').addEventListener('click', () => visitFlow({ prompt: { hi: 'आज किसके घर जाना है?', roman: 'Aaj kiske ghar jaana hai?' } }));
+  $('#askPlan').addEventListener('click', () => commandFlow());
+  $('#btnSkip').addEventListener('click', () => { voice.stopSpeaking(); deliver('__skip__'); });
+  $('#qReplay').addEventListener('click', () => { voice.stopSpeaking(); deliver('__replay__'); });
   $('#sheetClose').addEventListener('click', closeSheet);
   $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
   document.addEventListener('keydown', (e) => {

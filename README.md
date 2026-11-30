@@ -17,9 +17,9 @@ The result: records written days later from memory, blank fields, missed vaccine
 
 One core flow, end to end, by voice:
 
-1. **Speak the visit.** She taps the big mic and says, in her own words:
-   *"सुनीता देवी सात महीने की गर्भवती बीपी 150 बाय 100 पैरों में सूजन सिर दर्द टीटी का दूसरा टीका लग गया"*
-2. **Understand.** The speech becomes a structured record: name, visit type, pregnancy month, BP, weight, symptoms, vaccine. Fields she did not mention stay empty. The app never guesses.
+1. **A voice interview, like the register's columns.** She taps the big mic and the app asks, aloud, one question at a time about the patient she just visited: *"मरीज़ का नाम बताइए"*, *"कौन सा महीना चल रहा है?"*, *"बीपी कितना है?"*, *"कोई तकलीफ़?"*, *"आज कोई टीका लगा?"*. She answers by voice; *"नहीं"* / *"कुछ नहीं"* skips a question.
+   An experienced worker can say the whole visit in one go (*"सुनीता देवी सात महीने की गर्भवती बीपी 150 बाय 100 पैरों में सूजन…"*) and the app asks only what is still missing.
+2. **Understand.** Answers become a structured record: name, visit type, pregnancy month, BP, weight, symptoms, vaccine. Fields she did not mention stay empty. The app never guesses.
 3. **Read back.** The app reads the record aloud in Hindi: *"सुनीता देवी, 7 महीने की गर्भवती, बीपी 150 बटा 100, … क्या यह सही है?"*
 4. **Correct by voice.** She says *"हाँ"* to save, or a fix like *"नहीं, आठ महीने"*. Only that field changes and is read back. *"दोबारा"* starts over.
 5. **Danger check.** On save, referral rules run. High BP with swelling and headache shows a red banner and is spoken aloud: *"खतरे का संकेत … कृपया आज ही एएनएम या पीएचसी को रेफ़र करें।"* Urgent signs (bleeding, convulsions, a newborn not feeding) tell her to call 108. The app **never names a disease or suggests medicine**.
@@ -44,7 +44,7 @@ Open **http://localhost:3000** in **Chrome or Edge** (they support Hindi speech 
 **Using it (also shown in the app's first-run guide):**
 
 1. Tap the pink mic.
-2. Read the sentence shown on screen (or describe your own visit). Pauses are fine; the app waits for a real silence, and the checklist turns green as each part is understood. Tap **Done** when finished.
+2. Answer the questions the app asks about the patient (name, month, BP, symptoms, vaccine). Pauses are fine; the app waits for a real silence. Tap **Done** to finish an answer early, **Skip** to move on, **फिर सुनें** to hear the question again.
 3. The app reads the record back in Hindi. Say **"हाँ"** to save, or correct it ("नहीं, आठ महीने").
 
 The app speaks with the natural *Google हिन्दी* voice when the browser has it, and shows the voice in use in the side panel.
@@ -79,10 +79,11 @@ Without Docker: `npm install && npm start`. Tests: `npm test`.
 | Hindi/Hinglish parser | `public/js/core/parser.js` | Names, BP, weight, months, days, symptoms, vaccines, corrections; shared by browser and server |
 | Vocabulary | `public/js/core/lexicon.js` | Devanagari and Roman forms of numbers, symptoms and UIP vaccines |
 | Referral rules | `public/js/core/rules.js` | Rules are data, so a block health officer can change them without code |
+| Voice interview | `public/js/core/interview.js` | Question order, skip words, fills only what is still empty, never takes a name from a symptom answer |
 | Intents and day plan | `public/js/core/assistant.js` | "हाँ", "दोबारा", "आज किसके घर…", search; check-up and vaccine due dates |
 | Server | `server/index.js` | Small Node HTTP server: static files, `/api/parse`, `/api/health` |
 | Claude extractor | `server/claude.js` | Official Anthropic SDK, zod schema via structured outputs, safe fallback |
-| Tests | `test/core.test.js` | 16 tests: parsing, corrections, rules, intents, read-back, day plan |
+| Tests | `test/core.test.js` | 21 tests: parsing, corrections, interview, rules, intents, read-back, day plan |
 
 ## Safety and privacy
 
